@@ -1,0 +1,105 @@
+# Agente de diagnóstico de incidencias
+
+Servicio que recibe una incidencia técnica, reúne evidencias en un ambiente de pruebas (QA) con
+herramientas de solo lectura y entrega un diagnóstico fundamentado: causa probable, evidencias, componente
+involucrado y acción correctiva propuesta. No corrige nada: propone, y una persona decide.
+
+Está construido conforme al documento «Propuesta inicial para el análisis de un agente de diagnóstico de
+incidencias»: Python y FastAPI, herramientas acotadas, proveedor de IA intercambiable, límites de gasto y
+auditoría de cada lectura.
+
+> Este repositorio no contiene datos, código ni nombres de sistemas reales. Todo lo que hay en `ejemplos/`
+> y `evaluacion/casos/` es ficticio.
+
+## Estado
+
+| Parte | Estado |
+| --- | --- |
+| API, motor, límites, verificación de referencias, auditoría | Funciona, con pruebas |
+| Depuración de secretos y datos personales | Funciona, con pruebas |
+| Análisis de código (rutas FastAPI, funciones, SQL, TypeScript) | Funciona, con pruebas |
+| Modo sin IA (solo evidencias; nada sale de la institución) | Funciona |
+| Adaptador de Claude | Escrito y probado sin red; falta la primera llamada real |
+| Conectores reales de Kubernetes y Oracle | Escritos; falta probarlos en QA |
+| Segundo proveedor, Keycloak, reporte legible, sincronización de código | Pendiente (ver el plan) |
+
+## Documentos
+
+- [Arquitectura](docs/ARQUITECTURA.md): diagramas, cobertura del documento, mejoras y controles.
+- [Plan por fases](docs/PLAN.md): qué está hecho, qué falta y cómo se acepta cada fase.
+- [Prompts](docs/PROMPTS.md): textos listos para Claude Code, por herramienta y por fase.
+- [Despliegue](despliegue/LEEME.md): plantillas de Kubernetes con permisos de solo lectura.
+
+## Empezar en una laptop
+
+Requiere Python 3.11 o posterior y [uv](https://docs.astral.sh/uv/). En Windows, dentro de WSL 2.
+
+```bash
+uv venv
+source .venv/bin/activate
+uv pip install -e ".[dev]"
+
+pytest                      # 66 pruebas, sin red (una se omite si falta el SDK del proveedor)
+ruff check .
+
+# API en modo sin IA, con las aplicaciones ficticias de ejemplos/
+AGENTE_API_KEY=demo-local uvicorn agente_diagnostico.api.app:crear_app --factory
+```
+
+Abre `http://127.0.0.1:8000/docs`. En cada operación, escribe `demo-local` en el campo `x-api-key`.
+Prueba `POST /incidencias` con `esperar=true` y este cuerpo:
+
+```json
+{
+  "app": "portal-firma",
+  "titulo": "Error al descargar un documento",
+  "descripcion": "La descarga falla con 404 en el portal.",
+  "metodo": "GET",
+  "url": "https://servicios.ejemplo.test/svc-docs/documentos?id_documento=3f0c2a9e-1b7d-4c55-9e21-5a6b7c8d9e0f",
+  "estatus_http": 404
+}
+```
+
+La respuesta trae las evidencias recolectadas y la señal `ruta_no_existe`: el portal de ejemplo llama a
+una dirección a la que le falta un tramo.
+
+Evaluación con los casos de ejemplo:
+
+```bash
+agente-evaluar evaluacion/casos
+```
+
+## Modos de operación
+
+| `AGENTE_PROVEEDOR` | Qué hace | Qué sale de la institución |
+| --- | --- | --- |
+| `ninguno` (por omisión) | Recolecta evidencias y señales | Nada |
+| `simulado` | Sigue un guion; para pruebas | Nada |
+| `anthropic` | Diagnóstico con un modelo Claude | Solo fragmentos depurados; requiere autorización |
+
+Todos los ajustes están en [`.env.example`](.env.example).
+
+## Estructura
+
+```text
+src/agente_diagnostico/
+  api/             API FastAPI
+  motor/           ciclo del agente, límites, instrucciones, recolección inicial
+  proveedores/     interfaz neutral y adaptadores (Claude, simulado)
+  herramientas/    las cinco herramientas acotadas y su registro
+  conectores/      Kubernetes, Oracle y análisis de repositorios, en solo lectura
+  seguridad/       depuración y reducción de contenido
+  almacenamiento/  base propia: evidencias, auditoría y consumo
+  evaluacion/      medición con incidencias de causa conocida
+ejemplos/          aplicaciones y datos ficticios
+evaluacion/casos/  casos de evaluación ficticios
+despliegue/        plantillas de Kubernetes
+docs/              arquitectura, plan y prompts
+```
+
+## Reglas del proyecto
+
+- Solo lectura: ninguna herramienta ni conector escribe, ejecuta comandos o recibe SQL libre.
+- Nada sale hacia un proveedor de IA sin autorización institucional por escrito.
+- Ningún dato real en el repositorio: el catálogo real va en `config/apps.local.yaml` y los casos reales en
+  `evaluacion/casos-reales/`; las dos rutas están excluidas de Git.
