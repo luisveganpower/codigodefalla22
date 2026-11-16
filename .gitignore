@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Datos locales: nunca al repositorio
+.env
+*.db
+*.sqlite
+*.log
+
+# Configuración real de la institución (nombres de apps, namespaces, esquemas, hosts)
+config/*.local.yaml
+config/*.local.yml
+/repos/
+evaluacion/casos-reales/
+/conocimiento/
+
+# Editores
+.vscode/
+.idea/

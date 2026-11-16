@@ -1,0 +1,39 @@
+# Caso ficticio: el SQL usa una columna que no existe en la tabla.
+id: 02-columna-inexistente-ora-00904
+catalogo: ../../ejemplos/apps.yaml
+datos_simulados: ../../ejemplos/datos_simulados.yaml
+incidencia:
+  app: servicio-contratos
+  titulo: Error 500 al listar contratos vigentes
+  descripcion: La consulta de contratos vigentes del año responde error 500 desde el último despliegue.
+  metodo: GET
+  url: /svc-contratos/contratos/vigentes?anio=2026
+  estatus_http: 500
+  codigo_error: ORA-00904
+  mensaje_error: 'ORA-00904: "C"."FECHA_PUBLICACION_DOF": invalid identifier'
+esperado:
+  causa_contiene: [FECHA_PUBLICACION_DOF, no existe]
+  componente_app: servicio-contratos
+  senales: [ruta_existe, columna_no_existe]
+guion:
+  - llamadas:
+      - nombre: verificar_columna
+        argumentos: {app: servicio-contratos, tabla: CONTRATO, columna: FECHA_PUBLICACION_DOF}
+  - entregar:
+      causa_probable: >-
+        La función listar_vigentes consulta la columna FECHA_PUBLICACION_DOF, que no existe en
+        ESQ_CONTRATOS.CONTRATO. Oracle responde ORA-00904 y el endpoint devuelve 500.
+      confianza: 0.95
+      componente:
+        app: servicio-contratos
+        archivo: backend/db/crud_contratos.py
+        funcion: listar_vigentes
+      hallazgos:
+        - afirmacion: El SQL de listar_vigentes selecciona c.FECHA_PUBLICACION_DOF.
+          evidencias: ["@0*"]
+        - afirmacion: La tabla no tiene esa columna; la de nombre parecido es FECHA_PUBLICACION.
+          evidencias: ["@1"]
+      accion_correctiva: >-
+        Cambiar FECHA_PUBLICACION_DOF por FECHA_PUBLICACION en el SQL, o agregar la columna si el
+        cambio de esquema quedó pendiente.
+      pendientes: []

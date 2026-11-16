@@ -1,0 +1,110 @@
+"""Arma el agente con sus dependencias según los ajustes."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from agente_diagnostico.almacenamiento import Almacen
+from agente_diagnostico.catalogo import Catalogo
+from agente_diagnostico.conectores.base import ConectorKubernetes, ConectorOracle
+from agente_diagnostico.conectores.simulados import cargar_simulados
+from agente_diagnostico.config import Ajustes, obtener_ajustes
+from agente_diagnostico.herramientas import Conectores, RegistroHerramientas, registro_estandar
+from agente_diagnostico.motor.agente import MotorDiagnostico
+from agente_diagnostico.proveedores.base import ProveedorIA
+from agente_diagnostico.seguridad import Depurador
+
+_SIN_DEFINIR = object()
+
+
+@dataclass
+class Dependencias:
+    ajustes: Ajustes
+    catalogo: Catalogo
+    almacen: Almacen
+    depurador: Depurador
+    conectores: Conectores
+    registro: RegistroHerramientas
+    proveedor: ProveedorIA | None
+    motor: MotorDiagnostico
+
+
+def crear_depurador(ajustes: Ajustes) -> Depurador:
+    return Depurador(
+        dominios_internos=ajustes.dominios_internos,
+        encabezados_sensibles=ajustes.encabezados_sensibles,
+        enmascarar_ips=ajustes.enmascarar_ips,
+    )
+
+
+def crear_proveedor(ajustes: Ajustes) -> ProveedorIA | None:
+    if ajustes.proveedor == "ninguno":
+        return None
+    if ajustes.proveedor == "simulado":
+        from agente_diagnostico.proveedores.simulado import ProveedorSimulado
+
+        return ProveedorSimulado()
+    if ajustes.proveedor == "anthropic":
+        from agente_diagnostico.proveedores.adaptador_anthropic import ProveedorAnthropic
+
+        return ProveedorAnthropic(
+            modelo=ajustes.modelo,
+            esfuerzo=ajustes.esfuerzo,
+            max_tokens=ajustes.max_tokens_respuesta,
+            plataforma=ajustes.plataforma_anthropic,
+            usar_fallbacks=ajustes.fallbacks_anthropic,
+            tiempo_espera_s=ajustes.tiempo_espera_modelo_s,
+            region=ajustes.region_nube,
+            proyecto=ajustes.proyecto_nube,
+            recurso=ajustes.recurso_foundry,
+        )
+    raise ValueError(f"Proveedor no soportado: {ajustes.proveedor}")
+
+
+def crear_conectores(ajustes: Ajustes) -> Conectores:
+    k8s_simulado, oracle_simulado = cargar_simulados(ajustes.datos_simulados)
+    kubernetes: ConectorKubernetes = k8s_simulado
+    oracle: ConectorOracle = oracle_simulado
+    if ajustes.conector_kubernetes == "real":
+        from agente_diagnostico.conectores.kubernetes_real import KubernetesReal
+
+        kubernetes = KubernetesReal(en_cluster=ajustes.kubernetes_en_cluster, kubeconfig=ajustes.kubeconfig)
+    if ajustes.conector_oracle == "real":
+        from agente_diagnostico.conectores.oracle_real import OracleReal
+
+        if not (ajustes.oracle_usuario and ajustes.oracle_clave and ajustes.oracle_dsn):
+            raise ValueError("El conector real de Oracle requiere AGENTE_ORACLE_USUARIO, _CLAVE y _DSN")
+        oracle = OracleReal(
+            usuario=ajustes.oracle_usuario, clave=ajustes.oracle_clave, dsn=ajustes.oracle_dsn
+        )
+    return Conectores(kubernetes=kubernetes, oracle=oracle)
+
+
+def construir(
+    ajustes: Ajustes | None = None,
+    *,
+    proveedor: ProveedorIA | None | object = _SIN_DEFINIR,
+    conectores: Conectores | None = None,
+    catalogo: Catalogo | None = None,
+    almacen: Almacen | None = None,
+) -> Dependencias:
+    """Construye el agente. Los parámetros opcionales permiten inyectar dobles en pruebas y evaluación."""
+    ajustes = ajustes or obtener_ajustes()
+    catalogo = catalogo or Catalogo.cargar(ajustes.catalogo_apps)
+    almacen = almacen or Almacen(ajustes.bd_url)
+    depurador = crear_depurador(ajustes)
+    conectores = conectores or crear_conectores(ajustes)
+    registro = registro_estandar(almacen, depurador)
+    proveedor_final: ProveedorIA | None = (
+        crear_proveedor(ajustes) if proveedor is _SIN_DEFINIR else proveedor  # type: ignore[assignment]
+    )
+    motor = MotorDiagnostico(
+        ajustes=ajustes,
+        catalogo=catalogo,
+        almacen=almacen,
+        registro=registro,
+        conectores=conectores,
+        depurador=depurador,
+        proveedor=proveedor_final,
+    )
+    return Dependencias(ajustes, catalogo, almacen, depurador, conectores, registro, proveedor_final, motor)

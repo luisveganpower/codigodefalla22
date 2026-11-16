@@ -1,0 +1,18 @@
+# Plantilla del catálogo REAL. Cópiala como config/apps.local.yaml (ese nombre no se sube al
+# repositorio) y apunta AGENTE_CATALOGO_APPS a ese archivo.
+#
+# Cada aplicación declara lo ÚNICO que el agente puede consultar de ella.
+apps:
+  - nombre: nombre-de-la-app          # minúsculas, números y guiones
+    descripcion: Qué hace la aplicación
+    tipo: backend                     # backend | frontend | otro
+    namespace: namespace-de-qa        # donde corren sus pods
+    selector_pods: app=etiqueta       # selector de etiquetas de sus pods
+    contenedor: backend               # opcional: contenedor del que se leen los logs
+    repositorio: /repos/nombre-de-la-app   # copia de SOLO lectura del código desplegado
+    prefijo_api: /contexto            # prefijo con el que se publica su API
+    esquemas_oracle: [ESQUEMA]        # esquemas cuyos metadatos puede consultar
+    configuraciones:                  # ConfigMaps y claves permitidos (sin secretos)
+      - nombre: nombre-del-configmap
+        claves: [nginx.conf]
+    relacionadas: []                  # otras apps del catálogo que puede consultar en la misma incidencia
