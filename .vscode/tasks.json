@@ -1,0 +1,45 @@
+{
+  "version": "2.0.0",
+  "options": {
+    "env": { "PYTHONUTF8": "1" }
+  },
+  "tasks": [
+    {
+      "label": "Instalar el proyecto",
+      "type": "shell",
+      "command": "bash scripts/instalar.sh",
+      "windows": { "command": "powershell -ExecutionPolicy Bypass -File scripts\\instalar.ps1" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Pruebas",
+      "type": "shell",
+      "command": ".venv/bin/python -m pytest",
+      "windows": { "command": ".venv\\Scripts\\python.exe -m pytest" },
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Revisar el código (ruff)",
+      "type": "shell",
+      "command": ".venv/bin/ruff check . && .venv/bin/ruff format --check .",
+      "windows": { "command": ".venv\\Scripts\\ruff.exe check .; .venv\\Scripts\\ruff.exe format --check ." },
+      "problemMatcher": []
+    },
+    {
+      "label": "API local (modo sin IA)",
+      "type": "shell",
+      "command": ".venv/bin/uvicorn agente_diagnostico.api.app:crear_app --factory --reload",
+      "windows": { "command": ".venv\\Scripts\\uvicorn.exe agente_diagnostico.api.app:crear_app --factory --reload" },
+      "options": { "env": { "AGENTE_API_KEY": "demo-local", "PYTHONUTF8": "1" } },
+      "problemMatcher": []
+    },
+    {
+      "label": "Evaluación con casos de ejemplo",
+      "type": "shell",
+      "command": ".venv/bin/agente-evaluar evaluacion/casos",
+      "windows": { "command": ".venv\\Scripts\\agente-evaluar.exe evaluacion/casos" },
+      "problemMatcher": []
+    }
+  ]
+}

@@ -108,7 +108,10 @@ def test_no_sale_de_la_raiz(tmp_path: Path):
     (fuera / "secreto.py").write_text("def secreto(): return 'no debe verse'\n", encoding="utf-8")
     raiz = tmp_path / "repo"
     raiz.mkdir()
-    (raiz / "enlace.py").symlink_to(fuera / "secreto.py")
+    try:
+        (raiz / "enlace.py").symlink_to(fuera / "secreto.py")
+    except OSError:  # Windows sin modo de desarrollador no permite crear enlaces simbólicos
+        pytest.skip("este sistema no permite crear enlaces simbólicos")
     (raiz / "bien.py").write_text("def visible(): return 1\n", encoding="utf-8")
     a = AnalizadorRepositorio(raiz)
     assert a.localizar_funcion(nombre="secreto") == []

@@ -29,18 +29,21 @@ auditoría de cada lectura.
 - [Plan por fases](docs/PLAN.md): qué está hecho, qué falta y cómo se acepta cada fase.
 - [Prompts](docs/PROMPTS.md): textos listos para Claude Code, por herramienta y por fase.
 - [Despliegue](despliegue/LEEME.md): plantillas de Kubernetes con permisos de solo lectura.
+- [Instalación](docs/INSTALACION.md): laptop con Windows, WSL y Visual Studio Code.
 
 ## Empezar en una laptop
 
-Requiere Python 3.11 o posterior y [uv](https://docs.astral.sh/uv/). En Windows, dentro de WSL 2.
+Guía paso a paso para Windows y Visual Studio Code: [docs/INSTALACION.md](docs/INSTALACION.md).
+
+Requiere Git y [uv](https://docs.astral.sh/uv/); uv instala Python 3.11 o posterior si hace falta. En
+Windows se recomienda WSL 2; sin WSL, usa `scripts\instalar.ps1`.
 
 ```bash
-uv venv
+git clone https://github.com/luisveganpower/codigodefalla22.git
+cd codigodefalla22
+bash scripts/instalar.sh    # entorno, dependencias, pruebas y revisión
 source .venv/bin/activate
-uv pip install -e ".[dev]"
-
-pytest                      # 66 pruebas, sin red (una se omite si falta el SDK del proveedor)
-ruff check .
+code .                      # VS Code ya trae tareas, depuración y extensiones recomendadas
 
 # API en modo sin IA, con las aplicaciones ficticias de ejemplos/
 AGENTE_API_KEY=demo-local uvicorn agente_diagnostico.api.app:crear_app --factory
