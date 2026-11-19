@@ -17,7 +17,7 @@ Los prompts de cada fase están en [PROMPTS.md](PROMPTS.md). La arquitectura est
 | 3. Lector de logs de Kubernetes | 5 a 6 | Pods, logs y eventos de QA en solo lectura | Conector escrito; falta probar en QA |
 | 4. Buscador de código | 7 a 8 | Rutas, funciones y SQL del código desplegado | Analizador hecho; falta sincronizar el código |
 | 5. Metadatos de Oracle | 9 a 10 | Verificar tablas y columnas | Conector escrito; falta probar en QA |
-| 6. Correlación y reporte | 11 a 12 | Reporte legible y correlación entre apps | Pendiente |
+| 6. Correlación y reporte | 11 a 12 | Reporte legible y correlación entre apps | Reporte hecho; falta la correlación |
 | 7. Controles y auditoría | 13 | Keycloak, revisión de seguridad y red | Parcial: auditoría y límites hechos |
 | 8. Evaluación | 14 a 15 | 10 a 20 incidencias reales y dos modelos | Mecanismo hecho; faltan los casos reales |
 | 9. Después del piloto | — | Más apps, frontend y memoria por aplicación | Fuera del piloto |
@@ -156,13 +156,15 @@ metadatos y produce el reporte con causa, evidencia y corrección propuesta (sec
 
 **Software.** Python con uv, Claude Code.
 
+**Hecho.** `GET /incidencias/{id}/reporte` en Markdown: estado, causa, confianza, componente, hallazgos
+con su evidencia, acción correctiva, pendientes, señales, evidencias, lecturas auditadas y consumo. Se
+arma solo con lo que ya está depurado en la base; sirve también en modo sin IA (`reporte.py`).
+
 **Falta.**
-- `GET /incidencias/{id}/reporte` en Markdown: causa, confianza, componente, hallazgos con su evidencia,
-  acción correctiva, pendientes, consumo y lecturas realizadas.
 - Correlación entre frontend y backend en la misma incidencia.
 
 **Criterio de aceptación.** El reporte de los casos de ejemplo se entiende sin abrir el JSON y cada
-afirmación enlaza a su evidencia.
+afirmación enlaza a su evidencia. (Cumplido para los casos de ejemplo.)
 
 ## Fase 7. Controles y auditoría (día 13)
 

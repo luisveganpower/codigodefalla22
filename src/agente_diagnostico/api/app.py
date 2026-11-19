@@ -11,6 +11,7 @@ import hmac
 from typing import Annotated, Any
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, status
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from agente_diagnostico import __version__
@@ -23,6 +24,7 @@ from agente_diagnostico.modelos import (
     ResultadoDiagnostico,
     SolicitudIncidencia,
 )
+from agente_diagnostico.reporte import construir_reporte
 
 DESCRIPCION = (
     "Registra incidencias y devuelve un diagnóstico fundamentado: causa probable, evidencias, componente y "
@@ -152,6 +154,22 @@ def crear_app(dependencias: Dependencias | None = None) -> FastAPI:
     def consultar_auditoria(incidencia_id: str) -> list[dict[str, Any]]:
         _existe(incidencia_id)
         return deps.almacen.auditoria(incidencia_id)
+
+    @app.get(
+        "/incidencias/{incidencia_id}/reporte",
+        response_class=PlainTextResponse,
+        dependencies=protegido,
+        tags=["incidencias"],
+    )
+    def consultar_reporte(incidencia_id: str) -> PlainTextResponse:
+        incidencia = _existe(incidencia_id)
+        reporte = construir_reporte(
+            incidencia,
+            deps.almacen.obtener_resultado(incidencia_id),
+            deps.almacen.evidencias(incidencia_id),
+            deps.almacen.auditoria(incidencia_id),
+        )
+        return PlainTextResponse(reporte, media_type="text/markdown; charset=utf-8")
 
     @app.post(
         "/incidencias/{incidencia_id}/retroalimentacion",
