@@ -30,6 +30,7 @@ auditoría de cada lectura.
 - [Prompts](docs/PROMPTS.md): textos listos para Claude Code, por herramienta y por fase.
 - [Despliegue](despliegue/LEEME.md): plantillas de Kubernetes con permisos de solo lectura.
 - [Instalación](docs/INSTALACION.md): laptop con Windows, WSL y Visual Studio Code.
+- [Bitácora](docs/BITACORA.md): qué se ha hecho, qué falta y dónde vive cada cosa.
 
 ## Empezar en una laptop
 
