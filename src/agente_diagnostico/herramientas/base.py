@@ -48,13 +48,16 @@ class Conectores:
     def repositorio(self, app: AppCatalogo) -> AnalizadorRepositorio:
         if app.repositorio is None:
             raise ErrorHerramienta(f"La aplicación {app.nombre} no tiene repositorio en el catálogo")
-        if app.nombre not in self._analizadores:
+        analizador = self._analizadores.get(app.nombre)
+        if analizador is None:
             try:
                 fabrica = self.fabrica_analizador or (lambda a: AnalizadorRepositorio(a.repositorio))  # type: ignore[arg-type]
-                self._analizadores[app.nombre] = fabrica(app)
+                nuevo = fabrica(app)
             except FileNotFoundError as exc:
                 raise ErrorHerramienta(f"El repositorio de {app.nombre} no está disponible") from exc
-        return self._analizadores[app.nombre]
+            # setdefault es atómico: si otro diagnóstico lo creó primero, todos usan el mismo analizador.
+            analizador = self._analizadores.setdefault(app.nombre, nuevo)
+        return analizador
 
 
 @dataclass

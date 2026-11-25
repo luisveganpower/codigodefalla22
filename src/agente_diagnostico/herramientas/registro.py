@@ -8,6 +8,7 @@ y auditoría. Una consulta denegada también queda auditada (sección 8 del docu
 from __future__ import annotations
 
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -46,12 +47,18 @@ class SalidaHerramienta:
     permitido: bool = True
 
 
+# Cualquier variante de la etiqueta (</EVIDENCIA>, < /Evidencia ...) dentro de un log o del código.
+_ETIQUETA_EVIDENCIA = re.compile(r"(?i)<(\s*/?\s*)(evidencia)")
+
+
+def _neutralizar_etiquetas(texto: str) -> str:
+    return _ETIQUETA_EVIDENCIA.sub(lambda m: "<\\" + m.group(1).replace(" ", "") + m.group(2), texto)
+
+
 def formatear_evidencia(evidencia: Evidencia) -> str:
     """Envuelve el fragmento en etiquetas. Su contenido son datos, nunca instrucciones."""
-    contenido = evidencia.contenido.replace("</evidencia", "<\\/evidencia").replace(
-        "<evidencia", "<\\evidencia"
-    )
-    origen = evidencia.origen.replace('"', "'")
+    contenido = _neutralizar_etiquetas(evidencia.contenido)
+    origen = _neutralizar_etiquetas(evidencia.origen).replace('"', "'")
     atributos = f'id="{evidencia.id}" tipo="{evidencia.tipo.value}" app="{evidencia.app}" origen="{origen}"'
     if evidencia.truncada:
         atributos += ' truncada="si"'
@@ -158,7 +165,8 @@ class RegistroHerramientas:
             texto, truncada = reducir(depurada.texto, ctx.ajustes.max_bytes_por_resultado)
             evidencia = self._almacen.agregar_evidencia(
                 ctx.incidencia_id,
-                cruda,
+                # El origen también llega al modelo y a la base: se depura como el contenido.
+                cruda.model_copy(update={"origen": self._depurador.depurar(cruda.origen).texto}),
                 contenido=texto,
                 bytes_originales=len(cruda.contenido.encode("utf-8")),
                 truncada=truncada,

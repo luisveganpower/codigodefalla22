@@ -179,8 +179,15 @@ def crear_app(dependencias: Dependencias | None = None) -> FastAPI:
     )
     def registrar_retroalimentacion(incidencia_id: str, cuerpo: Retroalimentacion) -> dict[str, str]:
         _existe(incidencia_id)
+
+        def _depurado(texto: str | None) -> str | None:  # lo que se guarda en la base va depurado
+            return deps.depurador.depurar(texto).texto if texto else texto
+
         deps.almacen.registrar_retroalimentacion(
-            incidencia_id, correcto=cuerpo.correcto, comentario=cuerpo.comentario, autor=cuerpo.autor
+            incidencia_id,
+            correcto=cuerpo.correcto,
+            comentario=_depurado(cuerpo.comentario),
+            autor=_depurado(cuerpo.autor),
         )
         return {"estado": "registrada"}
 

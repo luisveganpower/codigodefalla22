@@ -10,9 +10,9 @@ El código del **agente de diagnóstico de incidencias**: un servicio en Python 
 evidencias en QA con herramientas de solo lectura y entrega un diagnóstico con referencias. No contiene
 datos, nombres de sistemas ni código reales de la institución; todo lo de `ejemplos/` es ficticio.
 
-## Estado al 19 de noviembre de 2026
+## Estado al 25 de noviembre de 2026
 
-Funciona, con 71 pruebas que pasan sin red:
+Funciona, con 87 pruebas que pasan sin red:
 
 - API, motor con límites, verificación de referencias y auditoría.
 - Cinco herramientas acotadas, depurador de secretos y datos personales.
@@ -33,6 +33,27 @@ el código desde Git o SVN.
 3. Documentación: arquitectura, plan por fases y prompts.
 4. Configuración para Visual Studio Code e instaladores.
 5. Reporte legible del diagnóstico (fase 6).
+6. Bitácora del proyecto.
+7. Revisión completa del código y corrección de 10 hallazgos, cada uno con su prueba.
+
+## Revisión de código del 25 de noviembre de 2026
+
+Se revisó todo el repositorio buscando errores de funcionamiento y de seguridad. Lo corregido:
+
+| Parte | Qué fallaba | Corrección |
+| --- | --- | --- |
+| Analizador | Un router cuyo prefijo es una constante se daba por inexistente | El prefijo se resuelve al final, con todas las constantes cargadas |
+| Analizador | Dos diagnósticos simultáneos de la misma app podían leer un índice a medias | El índice se arma con candado y se publica completo |
+| Depurador | En `Cookie:` solo se ocultaba la primera cookie | Las cookies se ocultan completas; se reconocen JSESSIONID, PHPSESSID, csrftoken y similares |
+| Depurador | Un secreto con paréntesis no se ocultaba | Solo se respeta una llamada completa sin comillas, como `obtener_clave()` |
+| Logs | Un pod que arranca hacía perder los logs de los demás | Cada pod se lee por separado; la nota dice cuál falló y por qué |
+| Oracle | Una tabla accesible por sinónimo aparecía «sin columnas» | Se siguen los sinónimos; si no se ven las columnas, se dice «no se puede verificar» |
+| Base | Un título largo podía no caber después de depurarlo (PostgreSQL) | Se recorta al largo de la columna |
+| Base | Quién reporta, los comentarios y el origen de la evidencia se guardaban sin depurar | Se depuran antes de guardarse |
+| Evidencias | La etiqueta `</evidencia>` en mayúsculas no se neutralizaba | Se neutraliza sin importar mayúsculas ni espacios |
+| Reporte | Un «\|» o un salto de línea rompían la tabla de auditoría | Las celdas se escapan |
+
+Lo que sigue pendiente de probar contra QA (conectores reales, primera llamada a un modelo) no cambió.
 
 ## Otros entregables del proyecto (fuera de este repositorio)
 
@@ -56,3 +77,6 @@ Si se necesitan de nuevo, están en el historial del chat del proyecto.
   del segundo proveedor (OpenAI o Gemini), y los accesos de solo lectura a QA (VPN, kubeconfig, cuenta
   Oracle de metadatos). Ver las decisiones pendientes al final de PLAN.md.
 - **Instalación en la laptop:** [INSTALACION.md](INSTALACION.md).
+- **Seguimiento de tareas:** el plan por fases también está cargado en un gestor de proyectos privado,
+  con implementación, pruebas, entregables y requisitos de cada fase. PLAN.md sigue siendo la referencia
+  dentro del repositorio.

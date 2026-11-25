@@ -34,7 +34,7 @@ _CLAVE_VALOR = re.compile(
         (?<![A-Za-z0-9_])
         (?:[A-Za-z0-9]+[_-])*     # prefijos como db_password, csrf_token o x-auth-token
         (?:password|passwd|pwd|contrase(?:n|ñ)a|secret|token|api[_-]?key|apikey|clave|private_key|
-           session(?:id)?)
+           session(?:id)?|[a-z]*sess(?:ion)?id|csrf(?:token)?|xsrf(?:token)?|connect\.sid)  # y cookies de sesión
         (?![A-Za-z0-9_])
         ["']?\s*[:=]\s*
     )
@@ -47,6 +47,12 @@ _CORREO = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 _IPV4 = re.compile(r"(?<![\d.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\d.])")
 _BLOQUE = re.compile(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{80,}={0,2}(?![A-Za-z0-9+/_=-])")
 _LITERALES_SIN_SECRETO = {"none", "null", "true", "false", "undefined", '""', "''"}
+# Un valor sin comillas con forma de llamada es código, no un secreto literal: obtener_clave(),
+# get_token(usuario) u os.getenv( (el valor se corta en la comilla del argumento).
+_LLAMADA = re.compile(r"[A-Za-z_][\w.]*\([\w.]*\)?")
+_SOLO_MARCA = re.compile(r"\[[A-Z_]+\]")
+# Las cookies separan sus valores con «;»: se ocultan completas, hasta el final de la línea.
+_ENCABEZADOS_COOKIE = {"cookie", "set-cookie"}
 _MARCA_TIEMPO = re.compile(
     r"^\s*(?:\[[^\]]{1,120}\]\s*)?\d{4}-\d{2}-\d{2}[T ][0-9:.,]+(?:Z|[+-]\d{2}:?\d{2})?\s*"
 )
@@ -66,10 +72,12 @@ class ResultadoDepuracion:
 
 def _clave_valor(m: re.Match[str]) -> str:
     valor = m.group("valor")
-    # Un valor con paréntesis es código (una llamada), no un secreto literal.
-    if valor.lower() in _LITERALES_SIN_SECRETO or "(" in valor or ")" in valor:
+    if valor.lower() in _LITERALES_SIN_SECRETO:
         return m.group(0)
     comilla = valor[0] if valor[0] in "\"'" else ""
+    # Entre comillas siempre es un literal; sin comillas, solo se respeta una llamada completa.
+    if not comilla and _LLAMADA.fullmatch(valor):
+        return m.group(0)
     return f"{m.group('clave')}{comilla}{MARCA_SECRETO}{comilla}"
 
 
@@ -113,11 +121,17 @@ class Depurador:
             ("token_jwt", _JWT, MARCA_TOKEN),
         ]
         encabezados = sorted({e.strip().lower() for e in encabezados_sensibles if e.strip()})
-        if encabezados:
-            alternativas = "|".join(re.escape(e) for e in encabezados)
+        grupos = (
+            ([e for e in encabezados if e not in _ENCABEZADOS_COOKIE], r"[^\s,;]+"),
+            ([e for e in encabezados if e in _ENCABEZADOS_COOKIE], r"[^\r\n]+"),
+        )
+        for nombres, valor_sin_comillas in grupos:
+            if not nombres:
+                continue
+            alternativas = "|".join(re.escape(e) for e in nombres)
             patron = re.compile(
                 rf"""(?i)(?P<clave>["']?(?<![A-Za-z0-9_-])(?:{alternativas})(?![A-Za-z0-9_-])["']?\s*[:=]\s*)"""
-                r"""(?P<valor>"[^"\n]*"|'[^'\n]*'|[^\s,;]+)"""
+                rf"""(?P<valor>"[^"\n]*"|'[^'\n]*'|{valor_sin_comillas})"""
             )
             reglas.append(("encabezado", patron, self._encabezado))
         reglas += [
@@ -143,7 +157,7 @@ class Depurador:
     @staticmethod
     def _encabezado(m: re.Match[str]) -> str:
         valor = m.group("valor")
-        if valor.startswith("["):  # ya lo depuró otra regla
+        if _SOLO_MARCA.fullmatch(valor.strip("\"'")):  # ya lo depuró otra regla
             return m.group(0)
         comilla = valor[0] if valor[0] in "\"'" else ""
         return f"{m.group('clave')}{comilla}{MARCA_ENCABEZADO}{comilla}"

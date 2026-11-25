@@ -103,3 +103,33 @@ def test_reducir_colapsa_repetidas_y_no_trunca_lo_corto():
     assert not truncada and "repetida 2 veces" in reducido and reducido.endswith("fin")
     enorme, truncada = reducir("x" * 50_000, 1000)
     assert truncada and len(enorme.encode()) <= 1000
+
+
+def test_cookies_de_sesion_se_ocultan_completas():
+    d = Depurador(encabezados_sensibles=["cookie", "set-cookie"])
+    cookie = d.depurar("Cookie: lang=es; JSESSIONID=9F2A7C1B33D4E5; csrftoken=abcd1234efgh").texto
+    assert cookie == "Cookie: [ENCABEZADO_OMITIDO]"
+    respuesta = d.depurar("Set-Cookie: SESSION=abc123; Path=/; HttpOnly").texto
+    assert respuesta == "Set-Cookie: [ENCABEZADO_OMITIDO]"
+    en_json = d.depurar('{"cookie": "lang=es; JSESSIONID=9F2A", "estatus": 200}').texto
+    assert "9F2A" not in en_json and '"estatus": 200' in en_json
+    # Sin el nombre del encabezado, las cookies de sesión conocidas también se reconocen.
+    sueltas = (
+        Depurador()
+        .depurar(
+            "JSESSIONID=9F2A7C1B33D4E5, PHPSESSID=abc123def456; csrftoken=zz99yy88xx connect.sid=s%3Aabc"
+        )
+        .texto
+    )
+    for secreto in ("9F2A7C1B33D4E5", "abc123def456", "zz99yy88xx", "s%3Aabc"):
+        assert secreto not in sueltas
+
+
+def test_secretos_con_parentesis_y_llamadas_en_el_codigo():
+    d = Depurador()
+    assert d.depurar("password=Abc(123)xyz").texto == f"password={MARCA_SECRETO}"
+    assert d.depurar('password="hunter(2)"').texto == f'password="{MARCA_SECRETO}"'
+    assert d.depurar("pwd=hunter2)").texto == f"pwd={MARCA_SECRETO}"
+    # Una llamada sin comillas es código y se conserva para el diagnóstico.
+    assert d.depurar("password = obtener_clave()").texto == "password = obtener_clave()"
+    assert d.depurar('token = os.getenv("TOKEN")').texto == 'token = os.getenv("TOKEN")'

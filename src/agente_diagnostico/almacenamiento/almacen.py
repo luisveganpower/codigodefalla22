@@ -31,6 +31,15 @@ from agente_diagnostico.modelos import (
 )
 
 
+def _ajustar(texto: str | None, columna: Any) -> str | None:
+    """Recorta al largo de la columna. La depuración alarga el texto (un correo pasa a
+    ``[CORREO_OMITIDO]``) y PostgreSQL u Oracle rechazan lo que no cabe; SQLite no lo nota."""
+    largo = getattr(columna.type, "length", None)
+    if texto is None or largo is None or len(texto) <= largo:
+        return texto
+    return texto[: largo - 1] + "…"
+
+
 class Almacen:
     def __init__(self, url: str = "sqlite://") -> None:
         opciones: dict[str, Any] = {}
@@ -53,11 +62,11 @@ class Almacen:
                 IncidenciaBD(
                     id=identificador,
                     app=app,
-                    titulo=titulo,
+                    titulo=_ajustar(titulo, IncidenciaBD.__table__.c.titulo),
                     descripcion=descripcion,
                     datos=json.dumps(datos, ensure_ascii=False),
                     estado=EstadoIncidencia.RECIBIDA.value,
-                    reportada_por=reportada_por,
+                    reportada_por=_ajustar(reportada_por, IncidenciaBD.__table__.c.reportada_por),
                     creada=momento,
                     actualizada=momento,
                 )
@@ -297,7 +306,7 @@ class Almacen:
                     momento=ahora(),
                     correcto=correcto,
                     comentario=comentario,
-                    autor=autor,
+                    autor=_ajustar(autor, RetroalimentacionBD.__table__.c.autor),
                 )
             )
 

@@ -27,7 +27,9 @@ diciembre de 2026. El día 1 solo puede empezar cuando la fase 0 esté completa.
 
 ## Qué ya funciona hoy
 
-- 66 pruebas automáticas pasan, sin red y con datos ficticios.
+- 87 pruebas automáticas pasan, sin red y con datos ficticios.
+- Se hizo una revisión completa del código: 10 hallazgos corregidos, cada uno con su prueba (ver la
+  bitácora).
 - La API arranca en una laptop y se prueba con Swagger.
 - El modo sin IA recolecta evidencias, las depura, las audita y entrega señales como `ruta_no_existe`.
 - Los dos casos de evaluación de ejemplo (ruta inexistente con 404 y columna inexistente con ORA-00904)
@@ -58,7 +60,7 @@ Bruno, los analizadores de seguridad, la CLI de la nube, Node.js y k9s con stern
 - `pytest` pasa en la laptop.
 - `kubectl auth can-i` responde `yes` para listar pods y leer logs, y `no` para `pods/exec`, `secrets` y
   borrar.
-- La cuenta Oracle consulta `ALL_TAB_COLUMNS` y no puede escribir.
+- La cuenta Oracle consulta `ALL_TAB_COLUMNS`, `ALL_SYNONYMS` y `ALL_OBJECTS` y no puede escribir.
 
 **Riesgo.** Es la fase que más puede tardar y no depende del equipo de desarrollo. Mientras llega, se
 avanza con datos ficticios.

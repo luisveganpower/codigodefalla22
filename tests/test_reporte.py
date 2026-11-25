@@ -1,3 +1,5 @@
+import re
+
 from fastapi.testclient import TestClient
 
 from agente_diagnostico.api import crear_app
@@ -101,3 +103,27 @@ def test_ruta_de_reporte_en_la_api(armar):
     assert respuesta.text.startswith("# Diagnóstico de la incidencia")
     assert cliente.get("/incidencias/INC-NOEXISTE/reporte", headers=CLAVE).status_code == 404
     assert cliente.get(f"/incidencias/{creado['id']}/reporte").status_code == 401
+
+
+def test_tabla_de_auditoria_resiste_barras_y_saltos_de_linea():
+    incidencia = {
+        "id": "INC-1",
+        "titulo": "Prueba",
+        "app": "portal-firma",
+        "estado": "evidencias_recolectadas",
+    }
+    auditoria = [
+        {
+            "origen": "modelo",
+            "herramienta": "obtener_logs",
+            "argumentos": {"app": "portal-firma", "contiene": "GET|POST"},
+            "permitido": True,
+            "motivo": "error: línea 1\nlínea 2",
+            "evidencias": [],
+        }
+    ]
+    fila = next(
+        x for x in construir_reporte(incidencia, None, [], auditoria).splitlines() if x.startswith("| 1 |")
+    )
+    assert len(re.findall(r"(?<!\\)\|", fila)) == 7  # seis columnas: siete separadores
+    assert "GET\\|POST" in fila and "línea 1 línea 2" in fila

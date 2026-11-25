@@ -15,6 +15,7 @@ from __future__ import annotations
 import ast
 import os
 import re
+import threading
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -80,6 +81,8 @@ class _Modulo:
     archivo: str
     nombre: str
     routers: dict[str, str | None] = field(default_factory=dict)  # variable -> prefijo propio
+    # Prefijos de APIRouter que no son literales (una constante, un f-string): se resuelven al final.
+    prefijos_router: dict[str, ast.expr] = field(default_factory=dict)
     apps: set[str] = field(default_factory=set)
     rutas: list[tuple[str, str, str, int, str]] = field(default_factory=list)
     includes: list[tuple[str, ast.expr, ast.expr | None]] = field(default_factory=list)
@@ -142,6 +145,8 @@ class AnalizadorRepositorio:
         self._constantes: dict[str, set[str]] = {}
         self._rutas: list[RutaBackend] | None = None
         self._padres: dict[tuple[str, str], list[tuple[tuple[str, str], str | None]]] = {}
+        # El analizador se comparte entre diagnósticos simultáneos de la misma app.
+        self._candado = threading.Lock()
 
     # ------------------------------------------------------------------ archivos
     def _archivos(self, extensiones: set[str]) -> list[Path]:
@@ -241,7 +246,10 @@ class AnalizadorRepositorio:
                     )
                     if llamado == "APIRouter":
                         prefijo = next((k.value for k in valor.keywords if k.arg == "prefix"), None)
-                        modulo.routers[variable] = "" if prefijo is None else self._prefijo_pendiente(prefijo)
+                        # Aunque sea literal, se resuelve al final: puede ser una constante de otro módulo.
+                        modulo.routers[variable] = "" if prefijo is None else None
+                        if prefijo is not None:
+                            modulo.prefijos_router[variable] = prefijo
                     elif llamado == "FastAPI":
                         modulo.apps.add(variable)
             elif isinstance(nodo, ast.FunctionDef | ast.AsyncFunctionDef):
@@ -258,10 +266,6 @@ class AnalizadorRepositorio:
                     prefijo = next((k.value for k in nodo.keywords if k.arg == "prefix"), None)
                     modulo.includes.append((funcion.value.id, nodo.args[0], prefijo))
         return modulo
-
-    def _prefijo_pendiente(self, expr: ast.expr) -> str | None:
-        # Los prefijos de APIRouter casi siempre son literales; si no, se resuelven al final.
-        return expr.value if isinstance(expr, ast.Constant) and isinstance(expr.value, str) else None
 
     def _indexar_decorador(
         self, modulo: _Modulo, funcion: ast.FunctionDef | ast.AsyncFunctionDef, decorador: ast.expr
@@ -371,13 +375,27 @@ class AnalizadorRepositorio:
         return salida
 
     def _indexar(self) -> None:
-        if self._modulos is not None:
+        """Arma el índice una sola vez y lo publica solo cuando está completo.
+
+        Dos diagnósticos simultáneos de la misma app comparten este analizador: el segundo espera
+        al candado en vez de leer un índice a medias.
+        """
+        if self._rutas is not None:
             return
-        self._modulos = {}
+        with self._candado:
+            if self._rutas is None:  # otro hilo pudo terminarlo mientras este esperaba
+                self._rutas = self._construir_indice()
+
+    def _construir_indice(self) -> list[RutaBackend]:
+        self._modulos, self._constantes, self._padres = {}, {}, {}
         for ruta in self._archivos({".py"}):
             modulo = self._indexar_modulo(ruta)
             if modulo is not None:
                 self._modulos[modulo.archivo] = modulo
+        # Con todas las constantes cargadas ya se pueden resolver los prefijos propios de cada router.
+        for modulo in self._modulos.values():
+            for variable, expr in modulo.prefijos_router.items():
+                modulo.routers[variable] = self._valor_texto(expr)
         for modulo in self._modulos.values():
             for variable_padre, expr_hijo, expr_prefijo in modulo.includes:
                 if variable_padre not in modulo.routers and variable_padre not in modulo.apps:
@@ -410,7 +428,7 @@ class AnalizadorRepositorio:
                             prefijos_resueltos=resuelto and not dinamica,
                         )
                     )
-        self._rutas = sorted(set(rutas), key=lambda r: (r.ruta, r.metodo, r.archivo, r.linea))
+        return sorted(set(rutas), key=lambda r: (r.ruta, r.metodo, r.archivo, r.linea))
 
     def rutas(self) -> list[RutaBackend]:
         self._indexar()

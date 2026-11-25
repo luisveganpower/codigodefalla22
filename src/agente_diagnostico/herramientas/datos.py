@@ -64,6 +64,17 @@ class VerificarColumna(Herramienta):
                 ],
                 senales=["tabla_no_existe"],
             )
+        if not columnas:  # existe (por ejemplo, un sinónimo), pero la cuenta no ve sus columnas
+            texto = (
+                f"Metadatos de {esquema}.{tabla}\nRESULTADO: el objeto existe, pero la cuenta de metadatos "
+                f"no ve sus columnas. No se puede verificar {columna}: esto no significa que falte."
+            )
+            return ResultadoEjecucion(
+                evidencias=[
+                    EvidenciaCruda(tipo=TipoEvidencia.ORACLE, app=app.nombre, origen=origen, contenido=texto)
+                ],
+                senales=["columnas_no_visibles"],
+            )
 
         por_nombre = {c.nombre.upper(): c for c in columnas}
         lineas = [f"Metadatos de {esquema}.{tabla} ({len(columnas)} columnas)"]

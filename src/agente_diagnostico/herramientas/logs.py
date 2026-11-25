@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pydantic import Field
 
+from agente_diagnostico.conectores.base import ErrorConector
 from agente_diagnostico.herramientas.base import (
     ArgumentosBase,
     ContextoEjecucion,
@@ -81,8 +82,15 @@ class ObtenerLogs(Herramienta):
         desde = args.minutos * 60 if args.minutos else None
         evidencias: list[EvidenciaCruda] = []
         sin_coincidencias: list[str] = []
+        fallidas: list[str] = []
         for pod in pods:
-            lineas = k8s.leer_logs(app.namespace, pod.nombre, app.contenedor, a_leer, desde).splitlines()
+            try:
+                texto = k8s.leer_logs(app.namespace, pod.nombre, app.contenedor, a_leer, desde)
+            except ErrorConector as exc:
+                # Un pod que arranca o se está reemplazando no debe impedir leer los demás.
+                fallidas.append(f"{pod.nombre} (fase {pod.fase}): {exc}")
+                continue
+            lineas = texto.splitlines()
             if args.contiene:
                 lineas = filtrar_con_contexto(lineas, args.contiene)[-args.lineas :]
                 if not lineas:
@@ -101,8 +109,13 @@ class ObtenerLogs(Herramienta):
                 )
             )
 
+        pods_fallidos = len(fallidas)
         if args.incluir_eventos:
-            eventos = k8s.listar_eventos(app.namespace, 50)
+            try:
+                eventos = k8s.listar_eventos(app.namespace, 50)
+            except ErrorConector as exc:
+                eventos = []
+                fallidas.append(f"eventos de {app.namespace}: {exc}")
             if eventos:
                 texto = "\n".join(
                     f"{e.ultima_vez or '-'} {e.tipo} {e.razon} {e.objeto} x{e.conteo}: {e.mensaje}"
@@ -117,13 +130,19 @@ class ObtenerLogs(Herramienta):
                     )
                 )
 
+        if pods_fallidos == len(pods) and not evidencias:
+            raise ErrorHerramienta("No se pudieron leer los logs de ningún pod: " + "; ".join(fallidas))
+
         senales: list[str] = []
-        nota = None
+        notas: list[str] = []
         if sin_coincidencias:
-            nota = (
+            notas.append(
                 f"Sin coincidencias de «{args.contiene}» en: {', '.join(sin_coincidencias)} "
                 f"(se revisaron hasta {a_leer} líneas por pod)."
             )
             if not any(e.tipo is TipoEvidencia.LOG for e in evidencias):
                 senales.append(f"sin_coincidencias_en_logs:{app.nombre}")
-        return ResultadoEjecucion(evidencias=evidencias, senales=senales, nota=nota)
+        if fallidas:
+            notas.append("No se pudo leer: " + "; ".join(fallidas) + ".")
+            senales.append(f"logs_incompletos:{app.nombre}")
+        return ResultadoEjecucion(evidencias=evidencias, senales=senales, nota=" ".join(notas) or None)

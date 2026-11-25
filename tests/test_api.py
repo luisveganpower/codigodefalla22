@@ -76,3 +76,22 @@ def test_qa_exige_autenticacion(armar):
         crear_app(armar(sin_ia=True, ambiente="qa", autenticacion="ninguna"))
     with pytest.raises(RuntimeError):
         crear_app(armar(sin_ia=True, ambiente="qa", api_key=None))
+
+
+def test_retroalimentacion_se_guarda_depurada(armar):
+    deps = armar(sin_ia=True)
+    cliente = TestClient(crear_app(deps))
+    creado = cliente.post("/incidencias?esperar=true", json=INCIDENCIA_404, headers=CLAVE).json()
+    respuesta = cliente.post(
+        f"/incidencias/{creado['id']}/retroalimentacion",
+        json={
+            "correcto": False,
+            "comentario": "Lo probé con Authorization: Bearer abcdefghijklmnop12345",
+            "autor": "juan.perez@ejemplo.mx",
+        },
+        headers=CLAVE,
+    )
+    assert respuesta.status_code == 201
+    guardada = deps.almacen.retroalimentacion(creado["id"])[0]
+    assert "abcdefghijklmnop12345" not in guardada["comentario"]
+    assert guardada["autor"] == "[CORREO_OMITIDO]"

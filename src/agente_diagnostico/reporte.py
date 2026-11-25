@@ -77,6 +77,11 @@ def _evidencias(evidencias: list[Evidencia]) -> list[str]:
     return lineas
 
 
+def _celda(valor: object) -> str:
+    """Texto seguro para una celda de tabla: un «|» o un salto de línea romperían la fila."""
+    return " ".join(str(valor).splitlines()).replace("|", "\\|")
+
+
 def _auditoria(auditoria: list[dict[str, Any]]) -> list[str]:
     if not auditoria:
         return ["No se registraron lecturas."]
@@ -90,7 +95,8 @@ def _auditoria(auditoria: list[dict[str, Any]]) -> list[str]:
         if a["permitido"] and a.get("motivo"):
             resultado = a["motivo"]  # por ejemplo "error: …"
         evs = ", ".join(a.get("evidencias") or []) or "—"
-        lineas.append(f"| {i} | {a['origen']} | {a['herramienta']} | {args} | {resultado} | {evs} |")
+        celdas = " | ".join(_celda(c) for c in (a["origen"], a["herramienta"], args, resultado, evs))
+        lineas.append(f"| {i} | {celdas} |")
     return lineas
 
 
