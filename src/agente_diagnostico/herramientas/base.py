@@ -56,12 +56,21 @@ class Conectores:
             raise ErrorHerramienta(f"La aplicación {app.nombre} no tiene repositorio en el catálogo")
         analizador = self._analizadores.get(app.nombre)
         if analizador is None or not analizador.vigente(app.repositorio):
-            self._analizadores.pop(app.nombre, None)
+            vencido = analizador
             try:
                 fabrica = self.fabrica_analizador or (lambda a: AnalizadorRepositorio(a.repositorio))  # type: ignore[arg-type]
-                analizador = self._analizadores[app.nombre] = fabrica(app)
+                nuevo = fabrica(app)
             except OSError as exc:  # no existe, no es una carpeta o no se puede leer
+                if vencido is not None and self._analizadores.get(app.nombre) is vencido:
+                    self._analizadores.pop(app.nombre, None)
                 raise ErrorHerramienta(f"El repositorio de {app.nombre} no está disponible") from exc
+            if vencido is None:
+                # setdefault es atómico: si otro diagnóstico lo creó primero, todos usan el mismo analizador.
+                analizador = self._analizadores.setdefault(app.nombre, nuevo)
+            else:
+                # La copia cambió: el nuevo reemplaza al vencido. Si dos diagnósticos lo detectan a la vez, cada
+                # uno crea el suyo y ambos son de la copia nueva; queda guardado el último.
+                analizador = self._analizadores[app.nombre] = nuevo
         return analizador
 
 

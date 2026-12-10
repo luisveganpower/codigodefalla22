@@ -18,7 +18,7 @@ Los prompts de cada fase están en [PROMPTS.md](PROMPTS.md). La arquitectura est
 | 3. Lector de logs de Kubernetes | 5 a 6 | Pods, logs y eventos de QA en solo lectura, y bitácoras del servidor de logs | Conectores de Kubernetes y de bitácoras escritos; falta probarlos en QA |
 | 4. Buscador de código | 7 a 8 | Rutas, funciones y SQL del código desplegado | Analizador y sincronizador hechos; el sincronizador ya corrió con el SVN real; falta ligar la copia con la imagen desplegada |
 | 5. Metadatos de Oracle | 9 a 10 | Verificar tablas y columnas | Conector y prueba de la cuenta escritos; falta probar en QA |
-| 6. Correlación y reporte | 11 a 12 | Reporte legible y correlación entre apps | Pendiente |
+| 6. Correlación y reporte | 11 a 12 | Reporte legible y correlación entre apps | Reporte hecho; falta la correlación |
 | 7. Controles y auditoría | 13 | Keycloak, revisión de seguridad y red | Parcial: auditoría, límites y una primera revisión con analizadores |
 | 8. Evaluación | 14 a 15 | 10 a 20 incidencias reales y dos modelos | Mecanismo hecho; faltan los casos reales |
 | 9. Después del piloto | — | Más apps, frontend y memoria por aplicación | Fuera del piloto |
@@ -41,6 +41,9 @@ diciembre de 2026. El día 1 solo puede empezar cuando la fase 0 esté completa.
   y un servidor SFTP en memoria); falta correrlos contra QA, y los corre una persona. No leen el contenido de
   la base ni de las bitácoras; el segundo sí lista la carpeta (nombres, tamaños y fechas, que son datos de
   QA).
+- Se hizo una revisión completa del código el 25 de noviembre: 10 hallazgos corregidos, cada uno con su
+  prueba (ver la bitácora). Esas correcciones vivían solo en la rama de GitHub y se integraron a esta línea
+  el 10 de diciembre.
 - La API arranca en una laptop y se prueba con Swagger.
 - El modo sin IA recolecta evidencias, las depura, las audita y entrega señales como `ruta_no_existe`.
 - Los dos casos de evaluación de ejemplo (ruta inexistente con 404 y columna inexistente con ORA-00904)
@@ -71,7 +74,7 @@ Bruno, los analizadores de seguridad, la CLI de la nube, Node.js y k9s con stern
 - `pytest` pasa en la laptop.
 - `kubectl auth can-i` responde `yes` para listar pods y leer logs, y `no` para `pods/exec`, `secrets` y
   borrar.
-- La cuenta Oracle consulta `ALL_TAB_COLUMNS` y no puede escribir.
+- La cuenta Oracle consulta `ALL_TAB_COLUMNS`, `ALL_SYNONYMS` y `ALL_OBJECTS` y no puede escribir.
 
 **Riesgo.** Es la fase que más puede tardar y no depende del equipo de desarrollo. Mientras llega, se
 avanza con datos ficticios.
@@ -244,13 +247,15 @@ metadatos y produce el reporte con causa, evidencia y corrección propuesta (sec
 
 **Software.** Python con uv, Claude Code.
 
+**Hecho.** `GET /incidencias/{id}/reporte` en Markdown: estado, causa, confianza, componente, hallazgos
+con su evidencia, acción correctiva, pendientes, señales, evidencias, lecturas auditadas y consumo. Se
+arma solo con lo que ya está depurado en la base; sirve también en modo sin IA (`reporte.py`).
+
 **Falta.**
-- `GET /incidencias/{id}/reporte` en Markdown: causa, confianza, componente, hallazgos con su evidencia,
-  acción correctiva, pendientes, consumo y lecturas realizadas.
 - Correlación entre frontend y backend en la misma incidencia.
 
 **Criterio de aceptación.** El reporte de los casos de ejemplo se entiende sin abrir el JSON y cada
-afirmación enlaza a su evidencia.
+afirmación enlaza a su evidencia. (Cumplido para los casos de ejemplo.)
 
 ## Fase 7. Controles y auditoría (día 13)
 

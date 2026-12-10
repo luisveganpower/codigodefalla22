@@ -12,6 +12,14 @@ data:
   AGENTE_CONECTOR_KUBERNETES: "real"
   AGENTE_CONECTOR_ORACLE: "real"
   AGENTE_KUBERNETES_EN_CLUSTER: "true"
+  # Bitácoras fuera de Kubernetes (SFTP, solo lectura). Con "real" hacen falta: el servidor, la cuenta (en el
+  # Secret), la llave del servidor (ConfigMap agente-diagnostico-hosts-conocidos, abajo) y la regla de red del
+  # puerto 22 (05-red.yaml). Mientras diga "simulado", el agente no lee bitácoras.
+  AGENTE_CONECTOR_BITACORAS: "simulado"
+  AGENTE_BITACORAS_SERVIDOR: "SERVIDOR-DE-BITACORAS"
+  AGENTE_BITACORAS_PUERTO: "22"
+  AGENTE_BITACORAS_HOSTS_CONOCIDOS: "/config-ssh/known_hosts_agente"
+  AGENTE_INTERFAZ_WEB: "true"            # interfaz web en /ui; con "false" queda solo la API
   AGENTE_MAX_CICLOS: "12"
   AGENTE_MAX_USD_POR_DIAGNOSTICO: "1.5"
   AGENTE_MAX_USD_MES: "100"
@@ -27,3 +35,15 @@ data:
   apps.yaml: |
     # Pegar aquí el catálogo real (ver config/apps.plantilla.yaml).
     apps: []
+---
+# Llave pública del servidor de bitácoras. No es un secreto, pero lleva el nombre del servidor: el archivo real
+# no se sube al repositorio. Es la línea que `agente-probar-bitacoras` deja en ~/.ssh/known_hosts_agente
+# después de comparar la huella con TI. Sin esa línea, el conector real no arranca.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: agente-diagnostico-hosts-conocidos
+  namespace: agente-diagnostico
+data:
+  known_hosts_agente: |
+    # Pegar aquí la línea del servidor de bitácoras.

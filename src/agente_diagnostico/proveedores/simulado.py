@@ -9,12 +9,16 @@ Cada paso del guion es una respuesta del "modelo":
 
 En los argumentos, ``"@3"`` se sustituye por el primer id de evidencia que devolvió la llamada
 número 3 (contando desde 1, en el orden en que se pidieron), y ``"@3*"`` por todos sus ids.
+
+Para demostraciones, el proveedor acepta además guiones condicionales: cada uno aplica solo a las incidencias
+de una aplicación cuyo primer mensaje menciona ciertas pistas. Si ninguno aplica, sigue el guion general.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from agente_diagnostico.proveedores.base import (
@@ -24,16 +28,50 @@ from agente_diagnostico.proveedores.base import (
     MotivoFin,
     RespuestaModelo,
     ResultadoHerramienta,
+    TextoUsuario,
     Uso,
 )
 
 _ID_EVIDENCIA = re.compile(r"EV-\d{4}")
 _REFERENCIA = re.compile(r"^@(\d+)(\*?)$")
+_PREFIJO_APP = "Aplicación: "
+_FIN_ENCABEZADO = "\nÁMBITO PERMITIDO"
+
+
+@dataclass(frozen=True)
+class GuionCondicional:
+    """Guion que aplica solo a las incidencias de ``app`` cuyo primer mensaje menciona todas las pistas."""
+
+    app: str
+    contiene: tuple[str, ...]
+    guion: list[dict[str, Any]]
+
+    def aplica(self, primer_mensaje: str) -> bool:
+        # Solo cuenta el encabezado con los datos de la incidencia. Lo que sigue (el ámbito y la evidencia inicial)
+        # trae texto de QA, que puede mencionar las pistas de otra incidencia.
+        encabezado = primer_mensaje.split(_FIN_ENCABEZADO, 1)[0]
+        # La aplicación es la primera línea «Aplicación: …», la que pone el motor; las que vengan después son texto
+        # de quien reportó.
+        app = next(
+            (
+                linea[len(_PREFIJO_APP) :]
+                for linea in encabezado.splitlines()
+                if linea.startswith(_PREFIJO_APP)
+            ),
+            None,
+        )
+        if app != self.app:
+            return False
+        texto = encabezado.casefold()
+        return all(pista.casefold() in texto for pista in self.contiene)
 
 
 class SesionSimulada:
-    def __init__(self, guion: list[dict[str, Any]], modelo: str) -> None:
+    def __init__(
+        self, guion: list[dict[str, Any]], modelo: str, condicionales: Sequence[GuionCondicional] = ()
+    ) -> None:
         self._guion = list(guion)
+        self._condicionales = tuple(condicionales)
         self._modelo = modelo
         self._paso = 0
         self._llamadas_hechas = 0
@@ -80,7 +118,16 @@ class SesionSimulada:
         self._ids_por_llamada[identificador] = self._llamadas_hechas
         return LlamadaHerramienta(id=identificador, nombre=nombre, argumentos=self._resolver(argumentos))
 
+    def _elegir_guion(self, entradas: Sequence[Entrada]) -> None:
+        primer_mensaje = next((e.texto for e in entradas if isinstance(e, TextoUsuario)), "")
+        for condicional in self._condicionales:
+            if condicional.aplica(primer_mensaje):
+                self._guion = list(condicional.guion)
+                return
+
     def enviar(self, entradas: Sequence[Entrada]) -> RespuestaModelo:
+        if not self.entradas_recibidas and self._condicionales:
+            self._elegir_guion(entradas)
         self.entradas_recibidas.append(list(entradas))
         self._registrar_resultados(entradas)
         uso = Uso(entrada=1000, salida=200)
@@ -104,9 +151,15 @@ class SesionSimulada:
 class ProveedorSimulado:
     nombre = "simulado"
 
-    def __init__(self, guion: list[dict[str, Any]] | None = None, modelo: str = "simulado-1") -> None:
+    def __init__(
+        self,
+        guion: list[dict[str, Any]] | None = None,
+        modelo: str = "simulado-1",
+        condicionales: Sequence[GuionCondicional] = (),
+    ) -> None:
         self.modelo = modelo
         self._guion = guion or []
+        self._condicionales = tuple(condicionales)
         self.sesiones: list[SesionSimulada] = []
         self.ultimo_sistema: str | None = None
         self.ultimas_herramientas: list[DefinicionHerramienta] = []
@@ -114,6 +167,6 @@ class ProveedorSimulado:
     def crear_sesion(self, *, sistema: str, herramientas: Sequence[DefinicionHerramienta]) -> SesionSimulada:
         self.ultimo_sistema = sistema
         self.ultimas_herramientas = list(herramientas)
-        sesion = SesionSimulada(self._guion, self.modelo)
+        sesion = SesionSimulada(self._guion, self.modelo, self._condicionales)
         self.sesiones.append(sesion)
         return sesion

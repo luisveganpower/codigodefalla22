@@ -276,8 +276,15 @@ class ObtenerLogs(Herramienta):
         version_mostrada: set[str | None] = set()
         evidencias: list[EvidenciaCruda] = []
         sin_coincidencias: list[str] = []
+        fallidas: list[str] = []
         for pod in pods:
-            lineas = k8s.leer_logs(app.namespace, pod.nombre, app.contenedor, a_leer, desde).splitlines()
+            try:
+                texto = k8s.leer_logs(app.namespace, pod.nombre, app.contenedor, a_leer, desde)
+            except ErrorConector as exc:
+                # Un pod que arranca o se está reemplazando no debe impedir leer los demás.
+                fallidas.append(f"«{pod.nombre}» (fase {pod.fase}): {exc}")
+                continue
+            lineas = texto.splitlines()
             if args.contiene:
                 lineas = filtrar_con_contexto(lineas, args.contiene)[-args.lineas :]
                 if not lineas:
@@ -300,8 +307,18 @@ class ObtenerLogs(Herramienta):
                 )
             )
 
-        if args.incluir_eventos and (eventos := evidencia_de_eventos(k8s, app)) is not None:
-            evidencias.append(eventos)
+        pods_fallidos = len(fallidas)
+        if args.incluir_eventos:
+            try:
+                eventos = evidencia_de_eventos(k8s, app)
+            except ErrorConector as exc:  # sin los eventos, los logs que sí se leyeron siguen sirviendo
+                eventos = None
+                fallidas.append(f"eventos de {app.namespace}: {exc}")
+            if eventos is not None:
+                evidencias.append(eventos)
+
+        if pods_fallidos == len(pods) and not evidencias:
+            raise ErrorHerramienta("No se pudieron leer los logs de ningún pod: " + "; ".join(fallidas))
 
         senales: list[str] = []
         notas: list[str] = []
@@ -315,6 +332,9 @@ class ObtenerLogs(Herramienta):
         senales.extend(dict.fromkeys(senal for senal, _ in version.values()))
         # La comparación de las imágenes cuyos pods no dejaron evidencia (sin coincidencias) va en la nota.
         notas.extend(texto for imagen, (_, texto) in version.items() if imagen not in version_mostrada)
+        if fallidas:
+            notas.append("No se pudo leer: " + "; ".join(fallidas) + ".")
+            senales.append(f"logs_incompletos:{app.nombre}")
         return ResultadoEjecucion(evidencias=evidencias, senales=senales, nota="\n".join(notas) or None)
 
     def _de_bitacoras(

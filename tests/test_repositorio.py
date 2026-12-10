@@ -1,4 +1,6 @@
 import os
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -429,3 +431,53 @@ def test_no_muestra_avisos_del_codigo_analizado(tmp_path: Path, recwarn):
     (tmp_path / "raro.py").write_text("MALO = '\\d'\ndef f(): return 1\n", encoding="utf-8")
     assert [u.nombre for u in AnalizadorRepositorio(tmp_path).localizar_funcion(nombre="f")] == ["f"]
     assert not [w for w in recwarn.list if issubclass(w.category, SyntaxWarning)]
+
+
+def test_prefijo_del_router_en_una_constante(tmp_path: Path):
+    paquete = tmp_path / "app"
+    paquete.mkdir()
+    (paquete / "__init__.py").write_text("", encoding="utf-8")
+    (paquete / "config.py").write_text('PREFIJO_DOCS = "/documentos"\n', encoding="utf-8")
+    (paquete / "documentos.py").write_text(
+        "from fastapi import APIRouter\n"
+        "from app.config import PREFIJO_DOCS\n"
+        "router = APIRouter(prefix=PREFIJO_DOCS)\n"
+        "@router.get('/{id}')\n"
+        "def obtener(id: int): ...\n",
+        encoding="utf-8",
+    )
+    (paquete / "otros.py").write_text(
+        "from fastapi import APIRouter\n"
+        "router = APIRouter(prefix=calcular_prefijo())\n"
+        "@router.get('/x')\n"
+        "def x(): ...\n",
+        encoding="utf-8",
+    )
+    (paquete / "main.py").write_text(
+        "from fastapi import FastAPI\n"
+        "from app import otros\n"
+        "from app.documentos import router\n"
+        "app = FastAPI()\n"
+        "app.include_router(router, prefix='/api')\n"
+        "app.include_router(otros.router, prefix='/api')\n",
+        encoding="utf-8",
+    )
+    repo = AnalizadorRepositorio(tmp_path)
+    resultado = repo.buscar_endpoint("GET", "/api/documentos/5")
+    assert [(r.ruta, r.prefijos_resueltos) for r in resultado.exactas] == [("/api/documentos/{id}", True)]
+    # Un prefijo que no se puede saber sin ejecutar el código nunca se da por coincidencia exacta.
+    assert not repo.buscar_endpoint("GET", "/api/x").exactas
+
+
+def test_indexacion_simultanea_es_segura(monkeypatch):
+    original = AnalizadorRepositorio._indexar_modulo
+
+    def lento(self, ruta):
+        time.sleep(0.002)  # da tiempo a que otro hilo llegue a mitad de la indexación
+        return original(self, ruta)
+
+    monkeypatch.setattr(AnalizadorRepositorio, "_indexar_modulo", lento)
+    compartido = analizador("servicio-documentos")
+    with ThreadPoolExecutor(max_workers=8) as hilos:
+        totales = list(hilos.map(lambda _: len(compartido.rutas()), range(8)))
+    assert len(set(totales)) == 1 and totales[0] > 0

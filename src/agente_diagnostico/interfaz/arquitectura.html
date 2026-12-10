@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es-MX">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Arquitectura · Agente de diagnóstico de incidencias</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/arquitectura.css">
+    <script type="module" src="js/arquitectura/presentacion.js"></script>
+  </head>
+  <body class="arq-pagina">
+    <header class="arq-encabezado">
+      <h1 class="arq-titulo">
+        <span class="arq-titulo-producto">Agente de diagnóstico de incidencias</span>
+        <span class="arq-titulo-seccion">Arquitectura</span>
+      </h1>
+      <p class="arq-modo" id="arq-modo" role="status">Consultando el servicio…</p>
+      <div class="arq-encabezado-acciones">
+        <button type="button" class="arq-boton" id="arq-tema" hidden>Tema</button>
+        <a class="arq-enlace" href="index.html">Volver a la aplicación</a>
+      </div>
+    </header>
+    <p class="arq-aviso" id="arq-aviso" hidden>
+      Entra primero a la aplicación para ver los datos en vivo.
+      <a class="arq-enlace" href="index.html">Abrir la aplicación</a>
+    </p>
+    <main class="arq-principal" id="arq-vista">
+      <noscript><p class="arq-aviso-lienzo">Esta vista necesita JavaScript para dibujarse.</p></noscript>
+    </main>
+  </body>
+</html>

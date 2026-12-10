@@ -609,6 +609,39 @@ def test_detecta_los_secrets_de_kubernetes(
     assert not es_secreto_de_kubernetes(otro)  # solo se revisan YAML, JSON y plantillas
 
 
+def test_un_yaml_con_demasiados_niveles_no_se_copia_ni_tumba_el_proceso(tmp_path: Path):
+    """Con miles de niveles, armar los nodos agota la pila del lector de YAML en C y mata el proceso entero.
+
+    La profundidad se cuenta antes, con los eventos, y se corta: lo que no se pudo revisar no se copia.
+    """
+    tope = sincronizador.MAX_NIVELES_YAML
+
+    def anidado(niveles: int, nombre: str) -> Path:
+        archivo = tmp_path / nombre
+        archivo.write_text(
+            "nota: Secret de ejemplo\ndatos: " + "[" * niveles + "]" * niveles + "\n", encoding="utf-8"
+        )
+        return archivo
+
+    # El objeto raíz ya es un nivel: con «tope - 1» listas se llega justo al tope y el archivo se revisa normal.
+    assert not es_secreto_de_kubernetes(anidado(tope - 1, "en-el-tope.yaml"))
+    assert es_secreto_de_kubernetes(anidado(tope, "pasado-el-tope.yaml"))
+    # En bloque también: cada «- » abre una lista dentro de la anterior.
+    en_bloque = tmp_path / "en-bloque.yaml"
+    en_bloque.write_text(
+        "nota: Secret de ejemplo\ndatos:\n  " + "- " * (tope + 1) + "fin\n", encoding="utf-8"
+    )
+    assert es_secreto_de_kubernetes(en_bloque)
+    # El caso que tumbaba el proceso. Solo se llega aquí si el tope de arriba funciona.
+    assert es_secreto_de_kubernetes(anidado(60_000, "hostil.yaml"))
+
+
+def test_contar_los_niveles_no_esconde_un_secret_antes_de_un_documento_roto():
+    # El primer documento declara el Secret (con una forma que el patrón no ve) y el segundo no es YAML válido.
+    assert sincronizador._yaml_con_secret("? kind\n: Secret\n---\n{ roto\n")
+    assert not sincronizador._yaml_con_secret("clave: valor\n---\n{ roto\n")
+
+
 def test_patrones_de_exclusion():
     exclusiones = Exclusiones(
         ["*.log", "node_modules", "docs/*.pdf", "config/**/local.*", "/tmp", "./build/"]

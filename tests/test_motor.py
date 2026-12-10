@@ -210,3 +210,14 @@ def test_falla_del_proveedor_no_deja_la_incidencia_en_proceso(armar):
     resultado = deps.motor.diagnosticar(incidencia)
     assert resultado.estado is EstadoIncidencia.ERROR and "proveedor" in resultado.mensaje
     assert deps.almacen.obtener_incidencia(incidencia)["estado"] == "error"
+
+
+def test_titulo_y_quien_reporta_se_guardan_depurados_y_caben(armar):
+    deps = armar(sin_ia=True)
+    datos = dict(INCIDENCIA_404)
+    # 197 caracteres: pasa la validación, pero crece al depurar los correos y las IP.
+    datos["titulo"] = "Falla " + "x" * 160 + " a@b.mx c@d.mx 10.0.0.1 10.0.0.2"
+    datos["reportada_por"] = "juan.perez@ejemplo.mx"
+    guardada = deps.almacen.obtener_incidencia(registrar(deps, datos))
+    assert len(guardada["titulo"]) <= 200 and "a@b.mx" not in guardada["titulo"]
+    assert guardada["reportada_por"] == "[CORREO_OMITIDO]"

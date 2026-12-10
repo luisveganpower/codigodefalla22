@@ -59,7 +59,8 @@ class ConectorKubernetes(Protocol):
 
 class ConectorOracle(Protocol):
     def columnas(self, esquema: str, tabla: str) -> list[ColumnaOracle] | None:
-        """Columnas de una tabla o vista. ``None`` si el objeto no existe en ese esquema."""
+        """Columnas de una tabla o vista. ``None`` si el objeto no existe en ese esquema; ``[]`` si
+        existe pero no se ven sus columnas (no se puede verificar)."""
         ...
 
 

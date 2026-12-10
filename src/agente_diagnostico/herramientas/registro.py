@@ -37,7 +37,8 @@ log = logging.getLogger(__name__)
 AVISO_VOLUMEN = (
     "⟪Se alcanzó el límite de volumen de evidencias de este diagnóstico; no se incluyen más fragmentos.⟫"
 )
-_ETIQUETA_EVIDENCIA = re.compile(r"<(/?)(evidencia)", re.IGNORECASE)
+# Cualquier variante de la etiqueta (</EVIDENCIA>, < /Evidencia ...) dentro de un log o del código.
+_ETIQUETA_EVIDENCIA = re.compile(r"(?i)<(\s*/?\s*)(evidencia)")
 
 
 @dataclass
@@ -48,14 +49,18 @@ class SalidaHerramienta:
     permitido: bool = True
 
 
+def _neutralizar_etiquetas(texto: str) -> str:
+    return _ETIQUETA_EVIDENCIA.sub(lambda m: "<\\" + "".join(m.group(1).split()) + m.group(2), texto)
+
+
 def formatear_evidencia(evidencia: Evidencia) -> str:
     """Envuelve el fragmento en etiquetas. Su contenido son datos, nunca instrucciones.
 
-    Dentro del contenido, una etiqueta ``<evidencia`` o ``</evidencia``, en mayúsculas o minúsculas, se
-    neutraliza. El origen puede llevar nombres que vienen de fuera (archivos, pods, rutas): sin comillas dobles,
-    «<» ni «>», no puede cerrar el atributo ni abrir otra etiqueta.
+    Dentro del contenido, una etiqueta ``<evidencia`` o ``</evidencia``, en mayúsculas o minúsculas y con o sin
+    espacios (``< /Evidencia``), se neutraliza. El origen puede llevar nombres que vienen de fuera (archivos,
+    pods, rutas): sin comillas dobles, «<» ni «>», no puede cerrar el atributo ni abrir otra etiqueta.
     """
-    contenido = _ETIQUETA_EVIDENCIA.sub(lambda m: f"<\\{m.group(1)}{m.group(2)}", evidencia.contenido)
+    contenido = _neutralizar_etiquetas(evidencia.contenido)
     origen = evidencia.origen.replace('"', "'").replace("<", "&lt;").replace(">", "&gt;")
     atributos = f'id="{evidencia.id}" tipo="{evidencia.tipo.value}" app="{evidencia.app}" origen="{origen}"'
     if evidencia.truncada:

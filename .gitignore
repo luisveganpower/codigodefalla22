@@ -36,3 +36,6 @@ evaluacion/casos-reales/
 !.vscode/tasks.json
 !.vscode/launch.json
 .idea/
+
+# Archivos de Finder en macOS
+.DS_Store

@@ -31,6 +31,10 @@ spec:
         - ipBlock: {cidr: 0.0.0.0/32}       # REEMPLAZAR
       ports:
         - {protocol: TCP, port: 1521}
+    - to:                                   # Servidor de bitácoras (SFTP, solo lectura); quitar si no se usa
+        - ipBlock: {cidr: 0.0.0.0/32}       # REEMPLAZAR
+      ports:
+        - {protocol: TCP, port: 22}
     - to:                                   # Base propia del agente
         - ipBlock: {cidr: 0.0.0.0/32}       # REEMPLAZAR
       ports:

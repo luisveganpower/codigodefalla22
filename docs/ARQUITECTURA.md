@@ -84,7 +84,7 @@ sequenceDiagram
 | 4 (b) Motor: instrucciones, herramientas, límites y consumo | Ciclo con límites de ciclos, consultas, tokens, tiempo, volumen y gasto | `motor/` | Hecho |
 | 4 (c) Conector Kubernetes | Pods, logs, eventos y ConfigMaps con el cliente oficial; los logs que viven fuera de Kubernetes, en archivos del servidor de bitácoras, por SFTP de solo lectura | `conectores/kubernetes_real.py`, `conectores/bitacoras_sftp.py` | Escritos; falta probar en QA |
 | 4 (d) Analizador de repositorios | Tabla de rutas FastAPI con prefijos, funciones, SQL y llamadas HTTP del frontend; copia del código con `agente-sincronizar`, un comando aparte que no es un conector | `conectores/repositorio.py`, `sincronizador.py` | Hecho; ya corrió con el SVN real; falta ligarlo con la imagen desplegada (`revision_por_imagen`) |
-| 4 (e) Conector Oracle | Solo `ALL_TAB_COLUMNS` y `ALL_OBJECTS`, con variables de enlace | `conectores/oracle_real.py` | Escrito; falta probar en QA |
+| 4 (e) Conector Oracle | Solo `ALL_TAB_COLUMNS`, `ALL_SYNONYMS` y `ALL_OBJECTS`, con variables de enlace; sigue sinónimos | `conectores/oracle_real.py` | Escrito y probado con un controlador falso; falta probar en QA |
 | 4 (f) Configuraciones de Nginx y Keycloak | ConfigMaps permitidos por catálogo | `herramientas/datos.py` | Nginx hecho; Keycloak pendiente (fase 7) |
 | 4 (g) Seguridad y control de privilegios | Ámbito, depuración, límites y auditoría en un solo punto | `herramientas/registro.py` | Hecho |
 | 4 (h) Historial, evidencias, auditoría y consumo | Base propia con seis tablas | `almacenamiento/` | Hecho |

@@ -39,6 +39,14 @@ class Ajustes(BaseSettings):
     catalogo_apps: Path = Path("ejemplos/apps.yaml")
     bd_url: str = "sqlite:///./agente.db"
 
+    # --- Interfaz web y demostración ---
+    # La interfaz son archivos estáticos que sirve este mismo servicio en /ui. Usa la API con la misma credencial
+    # y no agrega permisos: lo que no se puede pedir por la API tampoco se puede pedir desde la interfaz.
+    interfaz_web: bool = True
+    # Casos ficticios de causa conocida (los de agente-evaluar). La interfaz los ofrece como ejemplos y, con el
+    # proveedor simulado, cada uno aporta el guion que sigue el «modelo». Si la carpeta no existe, no hay ejemplos.
+    casos_demostracion: Path | None = Path("evaluacion/casos")
+
     # --- Proveedor de IA (sección 6 del documento: adaptador de proveedor) ---
     # "ninguno" = modo sin IA: solo recolecta evidencias. Nada sale de la institución.
     proveedor: Literal["ninguno", "simulado", "anthropic"] = "ninguno"

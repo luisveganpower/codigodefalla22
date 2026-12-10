@@ -88,7 +88,9 @@ class MotorDiagnostico:
             titulo=self.depurador.depurar(solicitud.titulo).texto,
             descripcion=self.depurador.depurar(solicitud.descripcion).texto,
             datos=datos,
-            reportada_por=solicitud.reportada_por,
+            reportada_por=(
+                self.depurador.depurar(solicitud.reportada_por).texto if solicitud.reportada_por else None
+            ),
         )
 
     # ------------------------------------------------------------------ diagnóstico

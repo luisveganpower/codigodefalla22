@@ -31,6 +31,23 @@ from agente_diagnostico.modelos import (
 )
 
 
+def _ajustar(texto: str | None, columna: Any) -> str | None:
+    """Recorta al largo de la columna. La depuración alarga el texto (un correo pasa a
+    ``[CORREO_OMITIDO]``) y PostgreSQL u Oracle rechazan lo que no cabe; SQLite no lo nota."""
+    largo = getattr(columna.type, "length", None)
+    if texto is None or largo is None or len(texto) <= largo:
+        return texto
+    return texto[: largo - 1] + "…"
+
+
+def _utc(momento: datetime | None) -> datetime | None:
+    """SQLite devuelve las fechas sin zona horaria; todas se guardan en UTC, así que se les pone al leerlas.
+    Sin esto la API entregaría fechas ambiguas y cada navegador las tomaría como hora local."""
+    if momento is not None and momento.tzinfo is None:
+        return momento.replace(tzinfo=UTC)
+    return momento
+
+
 class Almacen:
     def __init__(self, url: str = "sqlite://") -> None:
         opciones: dict[str, Any] = {}
@@ -53,11 +70,11 @@ class Almacen:
                 IncidenciaBD(
                     id=identificador,
                     app=app,
-                    titulo=titulo,
+                    titulo=_ajustar(titulo, IncidenciaBD.__table__.c.titulo),
                     descripcion=descripcion,
                     datos=json.dumps(datos, ensure_ascii=False),
                     estado=EstadoIncidencia.RECIBIDA.value,
-                    reportada_por=reportada_por,
+                    reportada_por=_ajustar(reportada_por, IncidenciaBD.__table__.c.reportada_por),
                     creada=momento,
                     actualizada=momento,
                 )
@@ -78,9 +95,47 @@ class Almacen:
                 "estado": fila.estado,
                 "mensaje_estado": fila.mensaje_estado,
                 "reportada_por": fila.reportada_por,
-                "creada": fila.creada,
-                "actualizada": fila.actualizada,
+                "creada": _utc(fila.creada),
+                "actualizada": _utc(fila.actualizada),
             }
+
+    def listar_incidencias(
+        self, *, limite: int = 50, desplazamiento: int = 0, app: str | None = None, estado: str | None = None
+    ) -> tuple[int, list[dict[str, Any]]]:
+        """Devuelve cuántas incidencias cumplen el filtro y una página de ellas, de la más reciente a la más
+        antigua. Solo el resumen: la descripción y los datos se consultan por incidencia."""
+        filtros = []
+        if app:
+            filtros.append(IncidenciaBD.app == app)
+        if estado:
+            filtros.append(IncidenciaBD.estado == estado)
+        with self._sesiones() as sesion:
+            total = sesion.scalar(select(func.count()).select_from(IncidenciaBD).where(*filtros))
+            filas = sesion.execute(
+                select(
+                    IncidenciaBD.id,
+                    IncidenciaBD.app,
+                    IncidenciaBD.titulo,
+                    IncidenciaBD.estado,
+                    IncidenciaBD.creada,
+                    IncidenciaBD.actualizada,
+                )
+                .where(*filtros)
+                .order_by(IncidenciaBD.creada.desc(), IncidenciaBD.id.desc())
+                .limit(limite)
+                .offset(desplazamiento)
+            ).all()
+            return int(total or 0), [
+                {
+                    "id": f.id,
+                    "app": f.app,
+                    "titulo": f.titulo,
+                    "estado": f.estado,
+                    "creada": _utc(f.creada),
+                    "actualizada": _utc(f.actualizada),
+                }
+                for f in filas
+            ]
 
     def actualizar_estado(
         self, identificador: str, estado: EstadoIncidencia, mensaje: str | None = None
@@ -154,7 +209,7 @@ class Almacen:
                     bytes_originales=f.bytes_originales,
                     truncada=f.truncada,
                     depuraciones=json.loads(f.depuraciones or "{}"),
-                    creada=f.creada,
+                    creada=_utc(f.creada),
                 )
                 for f in filas
             ]
@@ -196,7 +251,7 @@ class Almacen:
             ).all()
             return [
                 {
-                    "momento": f.momento,
+                    "momento": _utc(f.momento),
                     "origen": f.origen,
                     "herramienta": f.herramienta,
                     "argumentos": json.loads(f.argumentos or "{}"),
@@ -297,7 +352,7 @@ class Almacen:
                     momento=ahora(),
                     correcto=correcto,
                     comentario=comentario,
-                    autor=autor,
+                    autor=_ajustar(autor, RetroalimentacionBD.__table__.c.autor),
                 )
             )
 
@@ -309,6 +364,11 @@ class Almacen:
                 .order_by(RetroalimentacionBD.id)
             ).all()
             return [
-                {"momento": f.momento, "correcto": f.correcto, "comentario": f.comentario, "autor": f.autor}
+                {
+                    "momento": _utc(f.momento),
+                    "correcto": f.correcto,
+                    "comentario": f.comentario,
+                    "autor": f.autor,
+                }
                 for f in filas
             ]

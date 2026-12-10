@@ -59,6 +59,7 @@ def crear_ajustes(**cambios: Any) -> Ajustes:
         "datos_simulados": EJEMPLOS / "datos_simulados.yaml",
         "proveedor": "ninguno",
         "api_key": "clave-de-prueba",
+        "casos_demostracion": None,  # las pruebas que los usan pasan la carpeta de forma explícita
         "_env_file": None,
     }
     base.update(cambios)

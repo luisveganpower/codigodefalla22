@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="es-MX">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark light">
+    <meta name="description" content="Registra una incidencia, sigue su diagnóstico y revisa cada afirmación contra su evidencia.">
+    <title>Agente de diagnóstico de incidencias</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/arquitectura.css">
+    <script type="module" src="js/app.js"></script>
+  </head>
+  <body>
+    <a class="salto" href="#/" id="salto-contenido">Saltar al contenido</a>
+
+    <div class="cabecera" id="cabecera">
+      <header class="encabezado">
+        <a class="marca" href="#/" aria-label="Agente de diagnóstico de incidencias: ir a Incidencias">
+          <img class="marca__logo" src="favicon.svg" width="32" height="32" alt="">
+          <span class="marca__nombre">Agente de diagnóstico de incidencias</span>
+        </a>
+        <div class="encabezado__insignias" id="insignias" aria-label="Ambiente y modo del servicio"></div>
+        <div class="encabezado__acciones">
+          <button class="boton boton--fantasma boton--icono" type="button" id="boton-tema" aria-label="Cambiar de tema" title="Cambiar de tema"></button>
+          <button class="boton boton--fantasma" type="button" id="boton-salir" hidden>Salir</button>
+        </div>
+      </header>
+      <div class="franja-demostracion" id="franja-demostracion" role="note" hidden>
+        <span>Demostración con datos ficticios. El diagnóstico sigue un guion fijo: aquí no interviene ningún modelo de IA.</span>
+      </div>
+    </div>
+
+    <div class="cuerpo">
+      <nav class="navegacion" id="navegacion" aria-label="Secciones">
+        <ul class="navegacion__lista">
+          <li><a class="navegacion__enlace" href="#/" data-seccion="incidencias" data-icono="lista">Incidencias</a></li>
+          <li><a class="navegacion__enlace" href="#/nueva" data-seccion="nueva" data-icono="mas">Nueva incidencia</a></li>
+          <li><a class="navegacion__enlace" href="#/arquitectura" data-seccion="arquitectura" data-icono="capas">Arquitectura</a></li>
+          <li><a class="navegacion__enlace" href="#/consumo" data-seccion="consumo" data-icono="barras">Consumo</a></li>
+          <li><a class="navegacion__enlace" href="#/estado" data-seccion="estado" data-icono="pulso">Estado</a></li>
+        </ul>
+        <p class="navegacion__pie" id="pie-navegacion">Solo lectura sobre QA. El agente propone; una persona decide.</p>
+      </nav>
+
+      <main class="principal" id="contenido" tabindex="-1">
+        <div class="vista arranque">
+          <p class="cargando arranque__espera" role="status"><span class="giro" aria-hidden="true"></span>Cargando la interfaz…</p>
+          <p class="aviso aviso--alerta arranque__tardanza">La interfaz está tardando en cargar. Vuelve a cargar la página; si sigue igual, puede que tu navegador no sea compatible o que el servicio no esté entregando los archivos.</p>
+          <noscript>
+            <p class="aviso aviso--alerta">Esta interfaz necesita JavaScript para funcionar. Actívalo en tu navegador y vuelve a cargar la página.</p>
+          </noscript>
+        </div>
+      </main>
+    </div>
+
+    <div class="oculto-visual" id="anuncios" role="status" aria-live="polite" aria-atomic="true"></div>
+  </body>
+</html>

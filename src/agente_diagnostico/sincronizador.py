@@ -125,6 +125,7 @@ _CLAVE_SECRET_GENERATOR = "secretGenerator"
 _SECRET_GENERATOR = re.compile(r"""(?:^|[\s{,\[])["']?secretGenerator["']?\s*:""", re.MULTILINE)
 _MANIFIESTOS = (".yaml", ".yml", ".json", ".tpl", ".j2", ".jinja")  # también las plantillas (Helm, Jinja)
 MAX_BYTES_YAML = 2_000_000  # un archivo más grande no es un manifiesto: solo se busca con el patrón
+MAX_NIVELES_YAML = 200  # ningún manifiesto anida tanto; con miles de niveles el lector de YAML agota la pila
 _BOMS = (
     (codecs.BOM_UTF32_LE, "utf-32-le"),  # antes que el de UTF-16: empieza con los mismos dos bytes
     (codecs.BOM_UTF32_BE, "utf-32-be"),
@@ -253,14 +254,39 @@ def _declara_secret(documento: yaml.Node | None) -> bool:
     return False
 
 
+def _yaml_demasiado_anidado(texto: str, cargador: type) -> bool:
+    """¿Algún documento anida listas u objetos más allá de ``MAX_NIVELES_YAML``?
+
+    Armar los nodos es recursivo: con miles de niveles (bastan unos KB de «[[[[…»), la versión en C del lector
+    agota la pila y tumba el proceso entero, sin una excepción que se pueda atrapar. Los eventos, en cambio, se
+    entregan uno por uno: aquí solo se cuentan, y se corta en cuanto se rebasa el tope.
+    """
+    nivel = 0
+    try:
+        for evento in yaml.parse(texto, Loader=cargador):
+            if isinstance(evento, yaml.CollectionStartEvent):
+                nivel += 1
+                if nivel > MAX_NIVELES_YAML:
+                    return True
+            elif isinstance(evento, yaml.CollectionEndEvent):
+                nivel -= 1
+    except yaml.YAMLError:
+        # Hasta el error no se rebasó el tope, y al armar los nodos el lector se detiene en ese mismo punto.
+        pass
+    return False
+
+
 def _yaml_con_secret(texto: str) -> bool:
     """¿Algún documento YAML (o JSON) del texto declara un Secret?
 
     Lo que no es YAML válido no cuenta: una plantilla de Helm no es YAML y basta el patrón. Un error inesperado
-    al leerlo cuenta como Secret: lo que no se pudo revisar no se copia.
+    al leerlo cuenta como Secret, igual que un documento con demasiados niveles: lo que no se pudo revisar no se
+    copia.
     """
     cargador = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
     try:
+        if _yaml_demasiado_anidado(texto, cargador):
+            return True
         return any(_declara_secret(documento) for documento in yaml.compose_all(texto, Loader=cargador))
     except yaml.YAMLError:
         return False

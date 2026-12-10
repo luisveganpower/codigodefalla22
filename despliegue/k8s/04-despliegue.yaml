@@ -42,12 +42,15 @@ spec:
           volumeMounts:
             - {name: catalogo, mountPath: /config, readOnly: true}
             - {name: repos, mountPath: /repos, readOnly: true}
+            - {name: hosts-conocidos, mountPath: /config-ssh, readOnly: true}
             - {name: tmp, mountPath: /tmp}
       volumes:
         - name: catalogo
           configMap: {name: agente-diagnostico-catalogo}
         - name: repos
           persistentVolumeClaim: {claimName: agente-diagnostico-repos, readOnly: true}
+        - name: hosts-conocidos              # llave del servidor de bitácoras; el pod arranca aunque falte
+          configMap: {name: agente-diagnostico-hosts-conocidos, optional: true}
         - name: tmp
           emptyDir: {}
 ---
