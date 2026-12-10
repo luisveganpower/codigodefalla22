@@ -1,0 +1,29 @@
+# Configuración no sensible del agente. Los secretos van en el gestor de secretos institucional
+# (ver 03-secretos.ejemplo.yaml), nunca en este archivo.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: agente-diagnostico-config
+  namespace: agente-diagnostico
+data:
+  AGENTE_AMBIENTE: "qa"
+  AGENTE_CATALOGO_APPS: "/config/apps.yaml"
+  AGENTE_PROVEEDOR: "ninguno"            # empezar en modo sin IA; cambiar cuando exista la autorización
+  AGENTE_CONECTOR_KUBERNETES: "real"
+  AGENTE_CONECTOR_ORACLE: "real"
+  AGENTE_KUBERNETES_EN_CLUSTER: "true"
+  AGENTE_MAX_CICLOS: "12"
+  AGENTE_MAX_USD_POR_DIAGNOSTICO: "1.5"
+  AGENTE_MAX_USD_MES: "100"
+  AGENTE_DOMINIOS_INTERNOS: '["DOMINIO-INTERNO"]'
+  HTTPS_PROXY: "http://PROXY-INSTITUCIONAL:PUERTO"   # quitar si la salida es directa
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: agente-diagnostico-catalogo
+  namespace: agente-diagnostico
+data:
+  apps.yaml: |
+    # Pegar aquí el catálogo real (ver config/apps.plantilla.yaml).
+    apps: []

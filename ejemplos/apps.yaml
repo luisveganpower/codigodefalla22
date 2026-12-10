@@ -1,0 +1,36 @@
+# Catálogo de EJEMPLO con aplicaciones ficticias. Sirve para pruebas y demostraciones.
+# El catálogo real va en config/apps.local.yaml, que no se sube al repositorio.
+apps:
+  - nombre: portal-firma
+    descripcion: Portal web de ejemplo (Angular) para firmar y descargar documentos
+    tipo: frontend
+    namespace: qa-portal
+    selector_pods: app=portal-firma
+    repositorio: repos/portal-firma
+    relacionadas: [servicio-documentos]
+
+  - nombre: servicio-documentos
+    descripcion: Servicio de documentos de ejemplo (FastAPI)
+    tipo: backend
+    namespace: qa-documentos
+    selector_pods: app=servicio-documentos
+    contenedor: backend
+    repositorio: repos/servicio-documentos
+    prefijo_api: /svc-docs
+    esquemas_oracle: [ESQ_DOCS]
+    configuraciones:
+      - nombre: servicio-documentos-nginx
+        claves: [nginx.conf]
+
+  - nombre: servicio-contratos
+    descripcion: Servicio de contratos de ejemplo (FastAPI y Oracle)
+    tipo: backend
+    namespace: qa-contratos
+    selector_pods: app=servicio-contratos
+    contenedor: backend
+    bitacoras:                        # también deja sus logs en el servidor de bitácoras (simulado)
+      carpeta: /srv/bitacoras/qa/servicio-contratos
+      patron: "*/servicio-contratos-*.log*"
+    repositorio: repos/servicio-contratos
+    prefijo_api: /svc-contratos
+    esquemas_oracle: [ESQ_CONTRATOS]

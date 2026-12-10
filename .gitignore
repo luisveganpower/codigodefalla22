@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Datos locales: nunca al repositorio
+.env
+*.db
+*.sqlite
+*.log
+
+# Configuración real de la institución (nombres de apps, namespaces, esquemas, hosts)
+config/*.local.yaml
+config/*.local.yml
+# Copias del código de las apps, a cualquier nivel: un catálogo en config/ con «repositorio: repos/<app>» las
+# deja en config/repos/. Las de ejemplos/repos son ficticias y sí se suben.
+repos/
+!/ejemplos/repos/
+# Lo que deja agente-sincronizar si se interrumpe: también es código de las apps
+.*.sincronizando-*/
+evaluacion/casos-reales/
+/conocimiento/
+
+# Copia de trabajo del repositorio oficial en SVN (sus metadatos no van a git)
+.svn/
+
+# Editores: se comparte solo la configuración del proyecto para VS Code
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/tasks.json
+!.vscode/launch.json
+.idea/

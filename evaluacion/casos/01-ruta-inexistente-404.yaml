@@ -1,0 +1,42 @@
+# Caso ficticio: el frontend llama a una dirección del backend a la que le falta un tramo.
+id: 01-ruta-inexistente-404
+catalogo: ../../ejemplos/apps.yaml
+datos_simulados: ../../ejemplos/datos_simulados.yaml
+incidencia:
+  app: portal-firma
+  titulo: Error al descargar un documento pendiente de firma
+  descripcion: >-
+    Al entrar al portal de firma, si el firmante tiene un documento pendiente, el portal permite
+    descargarlo y la descarga falla. La consola del navegador muestra 404 (Not Found).
+  metodo: GET
+  url: https://servicios.ejemplo.test/svc-docs/documentos?id_documento=3f0c2a9e-1b7d-4c55-9e21-5a6b7c8d9e0f&user=svc_portal
+  estatus_http: 404
+esperado:
+  causa_contiene: [ruta, no existe, recursos/publico]
+  componente_app: portal-firma
+  senales: [ruta_no_existe, hay_rutas_hijas]
+guion:
+  - llamadas:
+      - nombre: localizar_funcion
+        argumentos: {app: portal-firma, contiene: "?id_documento="}
+  - entregar:
+      causa_probable: >-
+        El portal llama a GET /svc-docs/documentos, una ruta que no existe en el servicio de documentos:
+        le falta el tramo /recursos/publico. Por eso el servicio responde 404 sin buscar el documento.
+      confianza: 0.9
+      componente:
+        app: portal-firma
+        archivo: frontend/src/app/services/documentos.service.ts
+        funcion: descargarDocumento
+      hallazgos:
+        - afirmacion: El backend no tiene una ruta GET en /svc-docs/documentos; sus rutas de descarga cuelgan de /recursos.
+          evidencias: ["@0"]
+        - afirmacion: El log del servicio registra la petición del portal con respuesta 404.
+          evidencias: ["@0*"]
+        - afirmacion: El servicio del portal arma la dirección sin el tramo /recursos/publico.
+          evidencias: ["@1"]
+      accion_correctiva: >-
+        En descargarDocumento, llamar a la ruta /recursos/publico del servicio de documentos y enviar
+        id_documento como parámetro.
+      pendientes:
+        - Confirmar qué versión del portal está desplegada en QA.

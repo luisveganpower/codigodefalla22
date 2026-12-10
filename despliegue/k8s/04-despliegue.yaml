@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agente-diagnostico
+  namespace: agente-diagnostico
+  labels: {app: agente-diagnostico}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: agente-diagnostico}
+  template:
+    metadata:
+      labels: {app: agente-diagnostico}
+    spec:
+      serviceAccountName: agente-diagnostico
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: agente
+          image: REGISTRO-INSTITUCIONAL/agente-diagnostico:0.1.0
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef: {name: agente-diagnostico-config}
+            - secretRef: {name: agente-diagnostico-secretos}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          readinessProbe:
+            httpGet: {path: /salud, port: 8000}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /salud, port: 8000}
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          volumeMounts:
+            - {name: catalogo, mountPath: /config, readOnly: true}
+            - {name: repos, mountPath: /repos, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: catalogo
+          configMap: {name: agente-diagnostico-catalogo}
+        - name: repos
+          persistentVolumeClaim: {claimName: agente-diagnostico-repos, readOnly: true}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agente-diagnostico
+  namespace: agente-diagnostico
+spec:
+  selector: {app: agente-diagnostico}
+  ports:
+    - port: 80
+      targetPort: 8000

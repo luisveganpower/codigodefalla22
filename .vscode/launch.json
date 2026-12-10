@@ -1,0 +1,23 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "API del agente (modo sin IA)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["agente_diagnostico.api.app:crear_app", "--factory", "--port", "8000"],
+      "env": { "AGENTE_API_KEY": "demo-local", "PYTHONUTF8": "1" },
+      "justMyCode": true
+    },
+    {
+      "name": "Evaluación con casos de ejemplo",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "agente_diagnostico.evaluacion.ejecutar",
+      "args": ["evaluacion/casos"],
+      "env": { "PYTHONUTF8": "1" },
+      "justMyCode": true
+    }
+  ]
+}

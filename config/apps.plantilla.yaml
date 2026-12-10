@@ -1,0 +1,64 @@
+# Plantilla del catálogo REAL. Cópiala como config/apps.local.yaml (ese nombre no se sube al
+# repositorio) y apunta AGENTE_CATALOGO_APPS a ese archivo.
+#
+# Cada aplicación declara lo ÚNICO que el agente puede consultar de ella.
+apps:
+  - nombre: nombre-de-la-app          # minúsculas, números y guiones
+    descripcion: Qué hace la aplicación
+    tipo: backend                     # backend | frontend | otro
+    namespace: namespace-de-qa        # donde corren sus pods
+    selector_pods: app=etiqueta       # selector de etiquetas de sus pods
+    contenedor: backend               # opcional: contenedor del que se leen los logs
+    # Opcional: logs que la app deja en archivos del servidor de bitácoras, fuera de Kubernetes. obtener_logs los
+    # lee por SFTP (solo lectura): los 3 más recientes que coinciden con «patron», desde el final. Sin namespace,
+    # es la fuente por omisión; con namespace, el modelo la pide con fuente: bitacoras. El servidor, el usuario y
+    # la contraseña van en .env (AGENTE_BITACORAS_*), nunca aquí. Antes de usarlo, corre agente-probar-bitacoras.
+    bitacoras:
+      carpeta: /ruta/absoluta/en/el/servidor   # su ruta real, sin enlaces (la muestra agente-probar-bitacoras);
+                                      # el agente no sale de esta carpeta y salta los enlaces que hay dentro
+      patron: "*.log"                 # relativo a «carpeta», hasta 4 tramos con «/»; «*» no cruza carpetas.
+                                      # Por ejemplo "*/nombre-de-la-app-*.log" si hay una carpeta por día: en
+                                      # los tramos intermedios solo recorre las 10 subcarpetas más recientes.
+                                      # Los nombres con espacios o comillas no se leen, ni los comprimidos
+                                      # (.gz, .zip…).
+    repositorio: /repos/nombre-de-la-app   # copia de SOLO lectura del código desplegado
+    # «repositorio» va en una ruta absoluta fuera del proyecto (C:/repos/app en Windows) o en la carpeta
+    # repos/ de la raíz del proyecto, que ignoran git y svn y que Claude Code no lee: desde config/ es
+    # ../repos/nombre-de-la-app. Una ruta relativa se resuelve desde la carpeta de este archivo: con
+    # «repos/app» la copia quedaría en config/repos/app, que git y svn también ignoran, pero que Claude Code
+    # sí puede leer (solo tiene negada ./repos/**). agente-sincronizar rechaza esa carpeta: dentro de una
+    # copia de trabajo de git o svn solo copia en repos/ de su raíz.
+    # Cada app con origen_codigo necesita su propia carpeta, sin la de otra app dentro ni encima.
+    prefijo_api: /contexto            # prefijo con el que se publica su API
+    esquemas_oracle: [ESQUEMA]        # esquemas cuyos metadatos puede consultar
+    configuraciones:                  # ConfigMaps y claves permitidos (sin secretos)
+      - nombre: nombre-del-configmap
+        claves: [nginx.conf]
+    relacionadas: []                  # otras apps del catálogo que puede consultar en la misma incidencia
+
+    # Opcional: de dónde copia agente-sincronizar el código a la carpeta «repositorio». Lo corre una
+    # persona; el servicio del agente nunca lo ejecuta. Las credenciales NUNCA van aquí ni en la línea
+    # de comandos: se usan las que ya guarda svn (su caché) o git (el credential helper), sin preguntar.
+    origen_codigo:
+      tipo: svn                       # svn | git
+      url: https://svn.ejemplo.test/repositorio/nombre-de-la-app/branches/mantenimiento-1.4  # sin usuario ni contraseña
+      revision: HEAD                  # opcional. svn: HEAD o un número; git: HEAD (la rama por omisión),
+                                      # una rama, una etiqueta o un commit completo
+      ruta: backend                   # opcional: la subcarpeta con el código; lo demás no se copia
+      excluir: ["instantclient_*", "*.log"]   # opcional: patrones glob (desde «ruta») que tampoco se copian
+      # Siempre se excluyen, aunque no estén aquí: .env, .env.*, .env-*, .env_*, .envrc y *.env (qa.env);
+      # llaves, certificados y almacenes de llaves (*.pem, *.key, *.p12, *.pfx, *.jks, *.keystore, *.ppk,
+      # id_rsa…); wallets de Oracle (*.sso) y bóvedas de KeePass (*.kdbx); .npmrc, .pypirc, .netrc y
+      # .git-credentials; y los manifiestos y plantillas de Kubernetes con kind: Secret o con el secretGenerator
+      # de kustomize, en UTF-8, UTF-16 o UTF-32. Los archivos que un secretGenerator nombra en envs o files no
+      # se excluyen si no están en esta lista: agrégalos a «excluir».
+
+    # Opcional: etiqueta de la imagen desplegada -> revisión del código con que se construyó. Con este mapa,
+    # obtener_logs compara la imagen de cada pod (la del «contenedor», no la de un sidecar) con el .revision
+    # de la copia y avisa si el código analizado no es el desplegado (codigo_distinto_al_desplegado). Las
+    # etiquetas y las revisiones van entre comillas (sin ellas, YAML lee 1.10 como 1.1 y 0123456 como un
+    # número octal). En svn, la copia corresponde a cualquier revisión entre la última que cambió la carpeta
+    # y la exportada. En git con «ruta», un commit distinto queda «sin verificar»: el commit es el de todo el
+    # repositorio y pudo cambiar solo otras carpetas.
+    revision_por_imagen:
+      "1.4.2": "1234"                 # svn: número de revisión; git: commit (7 caracteres o más); no HEAD ni ramas

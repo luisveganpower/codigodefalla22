@@ -1,0 +1,81 @@
+# Datos SIMULADOS de QA para pruebas, demostraciones y evaluación. Todo es ficticio.
+kubernetes:
+  pods:
+    qa-portal:
+      - nombre: portal-firma-5c7d9f8b6-x2k4p
+        etiquetas: {app: portal-firma}
+        fase: Running
+        reinicios: 0
+        imagen: registro.ejemplo.test/portal-firma:2.3.0
+        inicio: "2026-10-20T09:00:00+00:00"
+    qa-documentos:
+      - nombre: servicio-documentos-7d9f8b6c5-abcde
+        etiquetas: {app: servicio-documentos}
+        fase: Running
+        reinicios: 0
+        imagen: registro.ejemplo.test/servicio-documentos:1.4.2
+        inicio: "2026-10-18T13:40:00+00:00"
+    qa-contratos:
+      - nombre: servicio-contratos-6b8c7d9f4-qwert
+        etiquetas: {app: servicio-contratos}
+        fase: Running
+        reinicios: 2
+        imagen: registro.ejemplo.test/servicio-contratos:3.1.0
+        inicio: "2026-10-21T08:15:00+00:00"
+  logs:
+    qa-portal/portal-firma-5c7d9f8b6-x2k4p: |
+      2026-10-23T11:39:40.101-06:00 10.0.0.7 - - "GET /firma/dashboard HTTP/1.1" 200 5123
+      2026-10-23T11:39:41.552-06:00 10.0.0.7 - - "GET /firma/main.js HTTP/1.1" 200 88211
+    qa-documentos/servicio-documentos-7d9f8b6c5-abcde: |
+      2026-10-23T11:37:07.033-06:00 INFO:     10.0.0.12:57738 - "POST /svc-docs/documentos/recursos/publico HTTP/1.1" 200 OK
+      2026-10-23T11:39:42.923-06:00 INFO:     10.0.0.13:42292 - "OPTIONS /svc-docs/documentos?id_documento=3f0c2a9e-1b7d-4c55-9e21-5a6b7c8d9e0f&user=svc_portal HTTP/1.1" 200 OK
+      2026-10-23T11:39:42.988-06:00 INFO:     10.0.0.12:43774 - "GET /svc-docs/documentos?id_documento=3f0c2a9e-1b7d-4c55-9e21-5a6b7c8d9e0f&user=svc_portal HTTP/1.1" 404 Not Found
+      2026-10-23T11:41:20.140-06:00 INFO:     10.0.0.13:36166 - "GET /svc-docs/documentos?id_documento=3f0c2a9e-1b7d-4c55-9e21-5a6b7c8d9e0f&user=svc_portal HTTP/1.1" 404 Not Found
+      2026-10-23T11:56:38.173-06:00 INFO:     10.0.0.13:52748 - "GET /svc-docs/documentos/formato-carga HTTP/1.1" 200 OK
+    qa-contratos/servicio-contratos-6b8c7d9f4-qwert: |
+      2026-10-24T10:02:11.004-06:00 INFO:     10.0.0.21:40112 - "GET /svc-contratos/contratos/resumen HTTP/1.1" 200 OK
+      2026-10-24T10:05:33.871-06:00 ERROR:db.crud_contratos:Error al listar contratos vigentes
+      2026-10-24T10:05:33.872-06:00 sqlalchemy.exc.DatabaseError: (oracledb.exceptions.DatabaseError) ORA-00904: "C"."FECHA_PUBLICACION_DOF": invalid identifier
+      2026-10-24T10:05:33.872-06:00 [SQL: SELECT c.ID_CONTRATO, c.NUMERO, c.FECHA_PUBLICACION_DOF, c.MONTO FROM ESQ_CONTRATOS.CONTRATO c WHERE c.ANIO = :anio AND c.ESTATUS = 'VIGENTE']
+      2026-10-24T10:05:33.880-06:00 INFO:     10.0.0.21:40230 - "GET /svc-contratos/contratos/vigentes?anio=2026 HTTP/1.1" 500 Internal Server Error
+  eventos:
+    qa-contratos:
+      - {tipo: Warning, razon: BackOff, objeto: pod/servicio-contratos-6b8c7d9f4-qwert, mensaje: Back-off restarting failed container, ultima_vez: "2026-10-21T08:20:00+00:00", conteo: 2}
+  configmaps:
+    qa-documentos/servicio-documentos-nginx:
+      nginx.conf: |
+        server {
+          listen 8080;
+          location /svc-docs/ { proxy_pass http://127.0.0.1:8000; }
+        }
+oracle:
+  ESQ_CONTRATOS:
+    CONTRATO:
+      - {nombre: ID_CONTRATO, tipo: NUMBER, nulo: false}
+      - {nombre: NUMERO, tipo: VARCHAR2, nulo: false}
+      - {nombre: FECHA_PUBLICACION, tipo: DATE}
+      - {nombre: MONTO, tipo: NUMBER}
+      - {nombre: ANIO, tipo: NUMBER, nulo: false}
+      - {nombre: ESTATUS, tipo: VARCHAR2, nulo: false}
+  ESQ_DOCS:
+    DOCUMENTO:
+      - {nombre: ID_DOCUMENTO, tipo: VARCHAR2, nulo: false}
+      - {nombre: NOMBRE, tipo: VARCHAR2}
+bitacoras:
+  # Servidor de bitácoras simulado: carpeta -> archivos (ruta relativa) con su contenido y su fecha de modificación.
+  /srv/bitacoras/qa/servicio-contratos:
+    2026-10-23/servicio-contratos-6b8c7d9f4-qwert.log:
+      modificado: "2026-10-23T23:59:00-06:00"
+      contenido: |
+        2026-10-23T18:20:41.300-06:00 INFO:     10.0.0.21:39870 - "GET /svc-contratos/contratos/resumen HTTP/1.1" 200 OK
+        2026-10-23T18:22:05.118-06:00 INFO:     10.0.0.21:39904 - "GET /svc-contratos/contratos/vigentes?anio=2026 HTTP/1.1" 200 OK
+    2026-10-24/servicio-contratos-6b8c7d9f4-qwert.log:
+      modificado: "2026-10-24T10:06:00-06:00"
+      contenido: |
+        2026-10-24T09:58:12.004-06:00 INFO:     Application startup complete.
+        2026-10-24T10:05:33.871-06:00 ERROR:db.crud_contratos:Error al listar contratos vigentes
+        2026-10-24T10:05:33.872-06:00 sqlalchemy.exc.DatabaseError: (oracledb.exceptions.DatabaseError) ORA-00904: "C"."FECHA_PUBLICACION_DOF": invalid identifier
+        2026-10-24T10:05:33.880-06:00 INFO:     10.0.0.21:40230 - "GET /svc-contratos/contratos/vigentes?anio=2026 HTTP/1.1" 500 Internal Server Error
+    2026-10-22/servicio-contratos-6b8c7d9f4-qwert.log.gz:
+      modificado: "2026-10-23T00:05:00-06:00"
+      contenido: "comprimido ficticio: no se lee"

@@ -1,0 +1,46 @@
+# Permisos del agente en Kubernetes: SOLO LECTURA (sección 5 del documento).
+#
+# - La ServiceAccount vive en el namespace del agente.
+# - El Role y el RoleBinding se repiten en CADA namespace de aplicación que el agente pueda consultar.
+# - No se otorgan pods/exec, secrets ni verbos de escritura. No usar ClusterRole.
+#
+# Comprobación (las dos primeras deben responder "yes" y las demás "no"):
+#   SA=system:serviceaccount:agente-diagnostico:agente-diagnostico
+#   kubectl auth can-i list pods -n <namespace-app> --as=$SA
+#   kubectl auth can-i get pods --subresource=log -n <namespace-app> --as=$SA
+#   kubectl auth can-i create pods --subresource=exec -n <namespace-app> --as=$SA
+#   kubectl auth can-i get secrets -n <namespace-app> --as=$SA
+#   kubectl auth can-i delete pods -n <namespace-app> --as=$SA
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agente-diagnostico
+  namespace: agente-diagnostico
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: agente-diagnostico-lectura
+  namespace: NAMESPACE-DE-LA-APP        # repetir por cada aplicación del catálogo
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["NOMBRE-DEL-CONFIGMAP-PERMITIDO"]   # solo los listados en el catálogo
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agente-diagnostico-lectura
+  namespace: NAMESPACE-DE-LA-APP
+subjects:
+  - kind: ServiceAccount
+    name: agente-diagnostico
+    namespace: agente-diagnostico
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: agente-diagnostico-lectura

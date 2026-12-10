@@ -1,0 +1,15 @@
+.git
+.venv
+.env
+*.db
+**/__pycache__
+**/*.py[co]
+.pytest_cache
+.ruff_cache
+tests
+docs
+evaluacion
+ejemplos
+config
+repos
+despliegue

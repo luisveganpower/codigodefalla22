@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./config/*.local.yaml)",
+      "Read(./config/*.local.yml)",
+      "Read(./repos/**)",
+      "Read(./evaluacion/casos-reales/**)",
+      "Read(./conocimiento/**)",
+      "Read(./*.db)"
+    ]
+  }
+}
