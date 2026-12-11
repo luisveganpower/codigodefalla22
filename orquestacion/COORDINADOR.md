@@ -28,9 +28,10 @@ quedó en `main` por un cambio hecho desde la ventana de Orca), no la cambies t�
 
 ## 2. Crear el Run y las tareas
 
-Todo desde tu terminal de Orca (fuera de una terminal de Orca, `run-create` falla con
-`no_active_sender_terminal`). Escribe los textos largos en archivos con tu herramienta de archivos y pásalos
-con `--spec-file` o `--body-file`; no uses heredocs.
+Todo desde tu chat o terminal de Orca (fuera de ahí, `run-create` falla con `no_active_sender_terminal`). Si
+te pasa dentro de tu chat, agrega `--from orca_session_id:<tu id>` (tu id sale de `orca agent list --json`):
+coordinar desde un chat todavía no se probó. Escribe los textos largos en archivos con tu herramienta de
+archivos y pásalos con `--spec-file` o `--body-file`; no uses heredocs.
 
 ```bash
 orca orchestration run-create --environment local --objective "Pendientes del agente de diagnóstico (orquestacion/tareas)" --json
@@ -52,8 +53,13 @@ orca orchestration task-create --environment local --run <run_id> --task-title "
   «cancelled»; para cancelar, la ayuda indica `--status failed --result cancelled`).
 - Revisa el resultado con `orca orchestration task-list --environment local --run <run_id> --json`.
 
-`run-create` y `task-create` ya se probaron en esta Mac; `--task-title`, `--spec-file`, `--deps` y
-`task-update --result` vienen de la ayuda de esta versión y se usan por primera vez aquí.
+`run-create`, `task-create` (con `--task-title` y `--spec-file`) y `task-update --status completed` ya se
+probaron en esta Mac (11 de diciembre de 2026); `--deps` y `task-update --status blocked --result` vienen de
+la ayuda de esta versión y se usan por primera vez aquí.
+
+El Run queda ligado a tu chat o terminal de Orca. Si ese chat se cerró y abres otro, los comandos que
+cambian algo fallan con `consumer_fenced` (el Run se quedó sin coordinador): retómalo con
+`orca orchestration run-use --id <run_id> --json` y sigue. No crees otro Run para lo mismo.
 
 ## 3. A quién despachar y cuándo
 
@@ -88,9 +94,22 @@ minúsculas:
 orca orchestration worker-start --environment local --task <task_id> --worktree new-top-level --repo id:459d7c81-c0f8-41c7-bf0a-b97caa8f2ce7 --name t09-notas-y-cola --agent claude --setup run --json
 ```
 
-Este comando todavía no se ha probado en esta Mac. Si falla, no lo repitas: lee `failedStage`, sigue lo que
-diga la respuesta o la guía (`orca skills get orchestration --reference references/recovery-and-cleanup.md`)
-y avisa a la persona.
+Este comando se probó en esta Mac el 11 de diciembre de 2026 con una tarea mínima: creó la copia, corrió la
+preparación y arrancó a Claude. Si falla, no lo repitas: lee `failedStage`, sigue lo que diga la respuesta o
+la guía (`orca skills get orchestration --reference references/recovery-and-cleanup.md`) y avisa a la
+persona.
+
+Con los ajustes de hoy el trabajador arranca como un chat de Orca (la respuesta dice `"mode": "structured"`)
+y pide permiso a la persona para cada comando que no esté ya permitido, también para mandar su
+`worker_done`. Cuando eso pasa te llega un aviso `escalation` con el asunto «Worker is waiting for
+permission»: dile a la persona, en tu chat, qué comando pide el trabajador y sigue con lo demás. Tú no
+puedes aprobarlo. Puedes negarlo con el comando `deny` que trae el propio aviso, pero solo si lo que pide
+rompe una regla de `CLAUDE.md`; díselo a la persona. Cuando ella contesta te llega un aviso `status`
+(«Worker approval answered»).
+
+Para que un trabajador de Claude use un modelo en particular, agrega `--model <id>` (se probaron
+`claude-sonnet-5-5` y `claude-haiku-5-5`). Úsalo solo si la persona te lo pide, por ejemplo para cuidar el
+límite de uso.
 
 Un trabajador en una copia nueva puede quedar abierto al terminar (la respuesta de `worker-start` lo dice con
 `keepOpenByDefault`) y sigue ocupando memoria. Cuando su tarea quede revisada y nadie vaya a usar su chat,
@@ -144,9 +163,18 @@ revisión y qué riesgos quedan. Si la persona contesta en tu chat, registra su 
 `orca orchestration gate-resolve --id <gate_id> --resolution "<respuesta de la persona>" --json`. Nunca
 resuelvas una decisión por tu cuenta ni con la respuesta de otro agente.
 
-`gate-create` y `gate-resolve` todavía no se han probado en esta Mac. Si Orca rechaza el gate (por ejemplo,
-porque la tarea ya está completada), no lo fuerces: pregúntale a la persona en tu chat y anota su respuesta
-textual en tu reporte. Lo que autoriza la fusión es la palabra «fusionar» escrita por la persona, no el gate.
+`gate-create` y `gate-resolve` se probaron en esta Mac el 11 de diciembre de 2026 sobre una tarea ya
+completada, y Orca los aceptó. **Ojo:** al resolver la compuerta, Orca deja la tarea en `ready`, como si
+faltara hacerla. En cuanto resuelvas una compuerta, vuelve a marcar la tarea, antes de despachar nada:
+
+- si la respuesta fue «fusionar», después de fusionar:
+  `orca orchestration task-update --environment local --id <task_id> --status completed --run <run_id> --json`;
+- si fue otra, márcala `blocked` con el motivo en `--result` (como en la sección 2), para que no aparezca
+  como lista para despachar.
+
+Compruébalo con `task-list --ready`. Si Orca rechaza el gate, no lo fuerces: pregúntale a la persona en tu
+chat y anota su respuesta textual en tu reporte. Lo que autoriza la fusión es la palabra «fusionar» escrita
+por la persona, no el gate.
 
 Solo si la respuesta es «fusionar», en la carpeta principal:
 
@@ -159,8 +187,9 @@ Solo si la respuesta es «fusionar», en la carpeta principal:
    primero libera a sus trabajadores (`worker-release`) y después
    `orca worktree rm --worktree "id:459d7c81-c0f8-41c7-bf0a-b97caa8f2ce7::$HOME/orca/workspaces/codigodefalla22/<nombre>" --delete-branch --json`.
    Si se niega porque hay cambios sin commit, no uses `--force`: avisa a la persona.
-5. Marca la tarea como completada en Orca si `worker_done` no lo hizo, y despacha lo que haya quedado libre
-   (las tareas que dependían de esta solo ahora cumplen la condición de «ya se fusionó»).
+5. Marca la tarea como completada en Orca (la compuerta la dejó en `ready`; ver arriba) y despacha lo que
+   haya quedado libre (las tareas que dependían de esta solo ahora cumplen la condición de «ya se
+   fusionó»).
 
 ## 6. Si falta un agente
 

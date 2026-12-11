@@ -55,11 +55,11 @@ Se basa en [PLAN.md](PLAN.md) y [BITACORA.md](BITACORA.md). Cada tarea tiene su 
 | Todas | T10: reporte de estatus para el cliente | Claude (coordinador) | Persona | Al cierre |
 
 Al cierre del 10 de diciembre de 2026 Orca encuentra instalados a los tres (`claude`, `codex` y
-`antigravity`), y Codex y Antigravity ya tienen su sesión iniciada. Aun así **no se despacha ninguna tarea**
-hasta que la persona haga los clics de permisos (sección «Clics de una sola vez») y, para Codex y
-Antigravity, confirme que la autorización institucional cubre a OpenAI y a Google. Una tarea cuyo agente no
-está instalado **queda en espera**: el coordinador no se la pasa a otra IA por su cuenta. Solo la persona
-puede reasignarla.
+`antigravity`), y Codex y Antigravity ya tienen su sesión iniciada. Los clics de permisos quedaron hechos el
+11 de diciembre (sección «Clics de una sola vez»), así que las tareas de Claude ya se pueden despachar. A
+Codex y a Antigravity **no se les despacha nada** hasta que la persona confirme que la autorización
+institucional cubre a OpenAI y a Google. Una tarea cuyo agente no está instalado **queda en espera**: el
+coordinador no se la pasa a otra IA por su cuenta. Solo la persona puede reasignarla.
 
 ## Lo que solo hacen personas
 
@@ -130,11 +130,19 @@ carpeta principal y abre una pestaña nueva de Claude. Escríbele:
 Lee orquestacion/COORDINADOR.md y síguelo al pie de la letra.
 ```
 
-Lo mismo por comando (todavía **sin probar**: se prueba después de los clics de permisos):
+Lo mismo por comando (probado el 11 de diciembre de 2026 con una pregunta de prueba, no con este encargo):
 
 ```bash
 orca agent launch --agent claude --worktree "path:$HOME/codigodefalla22" --prompt "Lee orquestacion/COORDINADOR.md y síguelo al pie de la letra." --json
 ```
+
+Con los ajustes de hoy, Orca abre al agente como un **chat** dentro de su ventana, no como una terminal, y
+los permisos que pida aparecen en ese chat. Para elegir el modelo de Claude (por ejemplo, uno más económico
+cuando el límite semanal del más caro está por agotarse) se agrega `--model <id>`: se probaron
+`claude-sonnet-5-5` y `claude-haiku-5-5`. Lo que dijo un agente se lee con
+`orca agent read orca_session_id:<id>` (el id sale de `orca agent list --json`); `orca terminal read` no
+sirve con un chat. Esta versión no trae un comando para cerrar un chat: se cierra su pestaña en la ventana
+de Orca.
 
 **Comandos ya probados en esta Mac** (10 de diciembre de 2026), por si hace falta repetir la configuración:
 
@@ -153,12 +161,28 @@ La preparación de una copia corre en una pestaña «Setup» que se queda abiert
 acabó, lee esa pestaña (`orca terminal read --terminal <pestaña> --screen --json`) y busca la palabra
 «Listo.».
 
-Lo que **todavía no se ha probado** porque requiere los clics de permisos: lanzar un agente
-(`orca agent launch`) y despachar un trabajador (`orca orchestration worker-start`). Tampoco se han usado
-todavía, aunque existen en la ayuda de esta versión: `task-create` con `--task-title`, `--spec-file` y
-`--deps`, `task-update` con `--result`, `gate-create`, `gate-resolve` y `worker-release`. La creación de un
-Run y de una tarea sí se probó (`run-create` y `task-create` con `--spec`); solo funcionan desde una terminal
-de Orca.
+**Prueba real del reparto (11 de diciembre de 2026), con una tarea mínima que no cambia nada.** Funcionó
+de principio a fin: `run-create`, `task-create` (con `--task-title` y `--spec-file`), `worker-start` (copia
+nueva, preparación y arranque de Claude), el aviso `worker_done`, `gate-create`, `gate-resolve`,
+`task-update`, `worker-release` y `worktree rm`. Lo que enseñó:
+
+- El trabajador arrancó pidiendo permisos (sin `--dangerously-skip-permissions`; se comprobó en el
+  proceso). Para mandar su `worker_done` tuvo que pedir permiso: la pregunta apareció en su chat de Orca,
+  el coordinador recibió un aviso `escalation` («Worker is waiting for permission») y la aprobó la persona.
+  El coordinador no puede aprobar; solo negar.
+- En un trabajo real, cada comando del trabajador (las pruebas, `git commit`, el aviso final) pide permiso
+  a la persona, salvo los que ya estén permitidos en los ajustes de Claude Code. Hay que estar frente a
+  Orca mientras trabajan.
+- Al resolver una compuerta, Orca deja la tarea en `ready`, como si faltara hacerla: hay que volver a
+  marcarla (sección 5 de `orquestacion/COORDINADOR.md`).
+- Los comandos de orquestación que cambian algo solo funcionan desde el chat o la terminal de Orca del
+  coordinador. Si ese chat se cierra, el Run se queda sin coordinador y otro lo retoma con
+  `orca orchestration run-use --id <run_id> --json`.
+
+Lo que **sigue sin probarse**: una tarea real con cambios de código, la revisión cruzada con Codex o
+Antigravity, la fusión, `--deps`, `task-update --status blocked --result`, los mensajes entre agentes
+(`send`, `reply`), negar un permiso (`deny`) y coordinar desde un chat de Orca (en la prueba el coordinador
+fue una terminal).
 
 Comprobación sin ejecutar (10 de diciembre de 2026): los 26 comandos `orca` distintos que aparecen en este
 documento y en `orquestacion/COORDINADOR.md`, con cada una de sus opciones, existen en la ayuda de la versión
@@ -169,16 +193,18 @@ instalada (1.4.304). Eso descarta errores de escritura, pero no sustituye la pru
 La línea de comandos de Orca no puede cambiar estos ajustes; se hacen a mano, una sola vez:
 
 1. **Telemetría (datos de uso que Orca manda a sus creadores).** Menú Orca > Settings (⌘,) > en la lista de
-   la izquierda «Privacy & telemetry» > apagar «Share anonymous usage data». Hoy está encendida.
+   la izquierda «Privacy & telemetry» > apagar «Share anonymous usage data». Hecho el 11 de
+   diciembre de 2026 (comprobado).
 2. **Permisos de los agentes.** Settings > «Agents» > sección «Permissions» > elegir «Agents' own settings».
-   Hoy dice «Full access», que arranca a Claude sin pedir permiso para nada
-   (`--dangerously-skip-permissions`). No elijas «Approve for me». Después, en la lista de agentes de esa
+   Hecho el 11 de diciembre de 2026 (comprobado). Antes decía «Full access», que arranca a Claude sin pedir
+   permiso para nada (`--dangerously-skip-permissions`). No elijas «Approve for me». Después, en la lista de agentes de esa
    misma pantalla, revisa que la fila de Claude diga «Same as all agents» y no «Custom arguments».
 3. **Orquestación.** No hay que activar nada: funciona sin interruptor. En Settings > «Orchestration» deja
    apagado «Let coordinators approve worker permission prompts», para que solo una persona apruebe permisos.
 
-Cuando estén hechos, se repiten las dos pruebas pendientes (un agente y un trabajador) antes de la primera
-jornada real.
+Los tres quedaron hechos y comprobados el 11 de diciembre de 2026, y ese día se hicieron las dos pruebas
+pendientes (un agente y un trabajador). Si se reinstala Orca o se usa otra máquina, hay que repetirlos antes
+de lanzar agentes.
 
 **No cambies de rama la carpeta principal desde Orca.** La carpeta principal (`~/codigodefalla22`) debe
 seguir en `claude/interfaz-web-e-integracion`. El 10 de diciembre quedó en `main` por un cambio hecho desde
@@ -191,8 +217,9 @@ cambios sin guardar: `git -C ~/codigodefalla22 checkout claude/interfaz-web-e-in
 El 10 de diciembre de 2026 quedaron hechos en esta Mac los pasos 1 a 3: `orca agent installed --json` lista
 `claude`, `codex` y `antigravity`, y los dos nuevos tienen su sesión iniciada. La lista marca a
 `antigravity` como «default» (el agente que Orca abre si no se le indica otro): el coordinador se abre
-siempre con Claude. Faltan el paso 4, que va junto con los clics de permisos, y el 5. Los pasos completos,
-por si hay que repetirlos en otra máquina:
+siempre con Claude. Faltan el paso 4 (el ajuste general de permisos ya se cambió el 11 de diciembre; falta
+ver en pantalla las filas de Codex y Antigravity) y el 5. Los pasos completos, por si hay que repetirlos en
+otra máquina:
 
 1. **Instalar su programa de terminal** con el instalador oficial de cada empresa (Codex de OpenAI; para
    Antigravity, su herramienta de terminal `agy`, de Google). Lo instala la persona.
@@ -211,12 +238,13 @@ Google: el código y los documentos del repositorio salen hacia ellos.
   no copia `.env` ni ningún otro archivo ignorado, y a propósito no existe un `.worktreeinclude`. Una prueba
   automática lo vigila.
 - **Permisos sin saltos.** Ningún agente arranca con «Full access» ni con `--dangerously-skip-permissions`.
-  Hasta que se haga el clic de permisos, no se lanza ningún agente. En esta Mac hay además un candado en
-  los ajustes de Claude Code del usuario (`~/.claude/settings.json`,
+  El clic de permisos se hizo el 11 de diciembre de 2026, y la prueba de ese día confirmó que los agentes de
+  Claude arrancan pidiendo permisos. Si ese ajuste vuelve a «Full access», no se lanza ningún agente. En
+  esta Mac hay además un candado en los ajustes de Claude Code del usuario (`~/.claude/settings.json`,
   `permissions.disableBypassPermissionsMode`), que según su documentación impide a Claude arrancar sin
-  pedir permisos aunque se lo pidan. No se probó con un lanzamiento real, no cubre a Codex ni a
-  Antigravity y puede no cubrir los chats propios de Orca, donde es Orca quien contesta los permisos: el
-  clic sigue siendo necesario.
+  pedir permisos aunque se lo pidan. El candado no se ha puesto a prueba (habría que lanzar un agente sin
+  permisos), no cubre a Codex ni a Antigravity y puede no cubrir los chats propios de Orca: lo que cuenta
+  es el ajuste de Orca.
 - **Telemetría apagada** con el clic de arriba.
 - **Suscripción compartida.** Los agentes de Claude que abre Orca gastan la misma suscripción que la app de
   Claude. Con 2 trabajadores y el coordinador, el límite de uso se agota más rápido: conviene revisar el
