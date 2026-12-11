@@ -1,0 +1,263 @@
+/* Sección «Stack técnico»: diagramas SVG y tablas técnicas.
+   Los colores salen de las variables del tema (claro u oscuro). No hay estilos en línea: la política de contenido no los permite. */
+
+.stack-resumen {
+  margin: 0 0 12px;
+}
+
+.stack-figura {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.stack-figura__pie {
+  color: var(--color-texto-suave);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  max-width: 90ch;
+}
+
+/* El diagrama se desplaza hacia los lados si no cabe: no se achica hasta volverse ilegible. */
+.stack-lienzo {
+  overflow-x: auto;
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
+  background: var(--color-superficie);
+  padding: 8px;
+}
+
+.stack-lienzo:focus-visible {
+  outline: 2px solid var(--color-acento);
+  outline-offset: 2px;
+}
+
+.stack-lienzo .dg {
+  display: block;
+  width: 100%;
+  min-width: var(--ancho-minimo, 720px);
+  height: auto;
+}
+
+.stack-pasos {
+  margin: 0;
+  padding-left: 1.4em;
+  display: grid;
+  gap: 6px;
+  max-width: 90ch;
+}
+
+.stack-etiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---------------------------------------------------------------- Texto de los diagramas */
+
+.dg-texto {
+  fill: var(--color-texto);
+  font-family: var(--fuente);
+  font-size: 13px;
+}
+
+.dg-texto--titulo {
+  font-weight: 600;
+}
+
+.dg-texto--suave {
+  fill: var(--color-texto-suave);
+}
+
+.dg-texto--chico {
+  font-size: 11.5px;
+}
+
+.dg-texto--rotulo {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.dg-texto--mono {
+  font-family: var(--fuente-mono);
+  font-size: 12px;
+}
+
+.dg-texto--columna {
+  font-size: 12px;
+}
+
+.dg-texto--marca {
+  fill: var(--texto-acento);
+  font-family: var(--fuente-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+/* Halo del color del fondo para que una etiqueta se lea encima de una línea. */
+.dg-halo {
+  paint-order: stroke;
+  stroke: var(--color-superficie);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+/* ---------------------------------------------------------------- Cajas y marcos */
+
+.dg-caja {
+  fill: var(--color-superficie-2);
+  stroke: var(--color-borde-control);
+  stroke-width: 1.2;
+}
+
+.dg-tono-acento {
+  fill: var(--tinte-acento);
+  stroke: var(--color-acento);
+}
+
+.dg-tono-acento2 {
+  fill: var(--tinte-acento-2);
+  stroke: var(--color-acento-2);
+}
+
+.dg-tono-ok {
+  fill: var(--tinte-ok);
+  stroke: var(--color-ok);
+}
+
+.dg-tono-alerta {
+  fill: var(--tinte-alerta);
+  stroke: var(--color-alerta);
+}
+
+.dg-tono-error {
+  fill: var(--tinte-error);
+  stroke: var(--color-error);
+}
+
+.dg-tono-curso {
+  fill: var(--tinte-acento-2);
+  stroke: var(--color-acento-2);
+}
+
+.dg-tono-info {
+  fill: var(--tinte-acento);
+  stroke: var(--color-acento);
+}
+
+.dg-tono-neutro {
+  fill: var(--tinte-neutro);
+  stroke: var(--color-borde-control);
+}
+
+.dg-marco {
+  fill: none;
+  stroke: var(--color-borde-control);
+  stroke-width: 1.2;
+  stroke-dasharray: 6 4;
+}
+
+.dg-marco--acento {
+  stroke: var(--color-acento);
+}
+
+.dg-marco--acento2 {
+  stroke: var(--color-acento-2);
+}
+
+/* ---------------------------------------------------------------- Flechas */
+
+.dg-flecha {
+  fill: none;
+  stroke: var(--color-texto-suave);
+  stroke-width: 1.6;
+}
+
+.dg-flecha--punteada {
+  stroke-dasharray: 5 4;
+}
+
+.dg-flecha--suave {
+  stroke: var(--color-borde-control);
+}
+
+.dg-punta {
+  fill: var(--color-texto-suave);
+}
+
+.dg-punta--suave {
+  fill: var(--color-borde-control);
+}
+
+/* ---------------------------------------------------------------- Secuencia */
+
+.dg-linea-vida {
+  stroke: var(--color-borde-control);
+  stroke-width: 1;
+  stroke-dasharray: 3 5;
+}
+
+.dg-fragmento {
+  fill: none;
+  stroke: var(--color-borde-control);
+  stroke-width: 1.2;
+}
+
+.dg-fragmento-tab {
+  fill: var(--color-superficie-2);
+  stroke: var(--color-borde-control);
+  stroke-width: 1.2;
+}
+
+.dg-fragmento-division {
+  stroke: var(--color-borde-control);
+  stroke-width: 1.2;
+  stroke-dasharray: 6 4;
+}
+
+/* ---------------------------------------------------------------- Entidad-relación */
+
+.dg-er {
+  fill: var(--color-superficie);
+  stroke: var(--color-borde-control);
+  stroke-width: 1.2;
+}
+
+.dg-er--principal {
+  stroke: var(--color-acento);
+  stroke-width: 1.8;
+}
+
+.dg-er-cabecera {
+  fill: var(--tinte-acento-2);
+  stroke: none;
+}
+
+.dg-er--principal ~ .dg-er-cabecera,
+.dg-er--principal + .dg-er-cabecera {
+  fill: var(--tinte-acento);
+}
+
+.dg-er-linea {
+  stroke: var(--color-borde);
+  stroke-width: 1;
+}
+
+.dg-er-fila--pk {
+  fill: var(--tinte-acento);
+}
+
+.dg-er-fila--fk {
+  fill: var(--tinte-acento-2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stack-lienzo {
+    scroll-behavior: smooth;
+  }
+}

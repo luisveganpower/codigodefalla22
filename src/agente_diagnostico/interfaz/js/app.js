@@ -10,6 +10,7 @@ import { EVENTO_CREDENCIAL_RECHAZADA, api, borrarCredencial, leerCredencial, pro
 import { el, icono, mostrar, poner } from './dom.js';
 import { esIdIncidencia, modoDelProveedor } from './formato.js';
 import * as vistaArquitectura from './vistas/arquitectura.js';
+import * as vistaStack from './vistas/stack.js';
 import { cargando, estadoVacio, panelDeError } from './vistas/comunes.js';
 import * as vistaConsumo from './vistas/consumo.js';
 import { pedirCredencial } from './vistas/credencial.js';
@@ -237,6 +238,7 @@ const RUTAS = [
   { patron: /^\/nueva$/, clave: 'nueva', seccion: 'nueva', titulo: 'Nueva incidencia', vista: vistaNueva },
   { patron: /^\/incidencias\/([^/]+)$/, clave: 'detalle', seccion: 'incidencias', titulo: 'Incidencia', vista: vistaDetalle, conIdentificador: true },
   { patron: /^\/arquitectura$/, clave: 'arquitectura', seccion: 'arquitectura', titulo: 'Arquitectura', vista: vistaArquitectura },
+  { patron: /^\/stack$/, clave: 'stack', seccion: 'stack', titulo: 'Stack técnico', vista: vistaStack },
   { patron: /^\/consumo$/, clave: 'consumo', seccion: 'consumo', titulo: 'Consumo', vista: vistaConsumo },
   { patron: /^\/estado$/, clave: 'estado', seccion: 'estado', titulo: 'Estado', vista: vistaEstado },
 ];
