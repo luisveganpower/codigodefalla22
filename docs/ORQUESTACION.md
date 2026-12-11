@@ -39,23 +39,27 @@ Se basa en [PLAN.md](PLAN.md) y [BITACORA.md](BITACORA.md). Cada tarea tiene su 
 | 0 | Accesos de solo lectura, kubeconfig, prueba de la cuenta de Oracle, ruta de la VPN al servidor de bitácoras, autorización del proveedor de IA | Solo personas | — | En curso |
 | 1 | Catálogo real (`config/apps.local.yaml`) y responsables de cada servicio | Solo personas | — | En curso |
 | 2 | Primera corrida con un modelo real (casos ficticios) y registro de tokens y costo reales | Solo personas | — | Espera la autorización del proveedor |
-| 2b | T04: segundo proveedor, OpenAI | Codex | Claude | Espera T00 y que Codex esté instalado |
-| 2b | T05: proveedor Gemini | Antigravity | Codex | Espera T00 y que Antigravity esté instalado |
+| 2b | T04: segundo proveedor, OpenAI | Codex | Claude | Espera T00 |
+| 2b | T05: proveedor Gemini | Antigravity | Codex | Espera T00 |
 | 3, 4 y 5 | Pruebas contra QA de Kubernetes, bitácoras, código desplegado y Oracle, y ligar la copia del código con la imagen desplegada | Solo personas, guiadas con [PROMPT-MAESTRO.md](PROMPT-MAESTRO.md) | — | Esperan accesos |
-| 6 | T06: correlación entre frontend y backend en el reporte | Antigravity | Claude | Espera T00 y que Antigravity esté instalado |
-| 7 | T07: autenticación institucional (Keycloak, OIDC) | Codex | Claude | Espera T00 y que Codex esté instalado |
-| 7 | T02: auditoría a fondo del código por un modelo distinto al que lo escribió (incluye repetir la revisión de las correcciones del 4 de diciembre) | Codex | Claude | Espera que Codex esté instalado |
+| 6 | T06: correlación entre frontend y backend en el reporte | Antigravity | Claude | Espera T00 |
+| 7 | T07: autenticación institucional (Keycloak, OIDC) | Codex | Claude | Espera T00 |
+| 7 | T02: auditoría a fondo del código por un modelo distinto al que lo escribió (incluye repetir la revisión de las correcciones del 4 de diciembre) | Codex | Claude | Lista para empezar |
 | 7 | Revisión del depurador con logs reales, política de red y proxy, configuración permitida de Keycloak y firma de seguridad | Solo personas, con el responsable de seguridad | — | Esperan accesos y la decisión 5 del plan |
-| 8 | T08: más casos ficticios de evaluación | Antigravity | Codex | Espera T00 y que Antigravity esté instalado |
+| 8 | T08: más casos ficticios de evaluación | Antigravity | Codex | Espera T00 |
 | 8 | Casos reales y comparación de modelos con datos de la institución | Solo personas | — | Esperan accesos y autorización |
-| 9 | T01: prueba completa de la interfaz web y la vista 3D, y corrección de defectos | Antigravity | Codex | Espera que Antigravity esté instalado |
-| 9 | T09: notas por aplicación y cola de trabajos | Claude | Codex | Lista para empezar; su revisión espera a Codex |
+| 9 | T01: prueba completa de la interfaz web y la vista 3D, y corrección de defectos | Antigravity | Codex | Lista para empezar |
+| 9 | T09: notas por aplicación y cola de trabajos | Claude | Codex | Lista para empezar |
 | 9 | Más aplicaciones en el catálogo real y notas reales de cada app | Solo personas | — | Después del piloto |
-| Todas | T03: poner al día BITACORA, README, ARQUITECTURA, PLAN, INSTALACION y PROMPTS | Claude | Antigravity | Lista para empezar; su revisión espera a Antigravity |
+| Todas | T03: poner al día BITACORA, README, ARQUITECTURA, PLAN, INSTALACION y PROMPTS | Claude | Antigravity | Lista para empezar |
 | Todas | T10: reporte de estatus para el cliente | Claude (coordinador) | Persona | Al cierre |
 
-Hoy (10 de diciembre de 2026) Orca solo encuentra instalado a Claude. Una tarea cuyo agente no está instalado
-**queda en espera**: el coordinador no se la pasa a otra IA por su cuenta. Solo la persona puede reasignarla.
+Al cierre del 10 de diciembre de 2026 Orca encuentra instalados a los tres (`claude`, `codex` y
+`antigravity`), y Codex y Antigravity ya tienen su sesión iniciada. Aun así **no se despacha ninguna tarea**
+hasta que la persona haga los clics de permisos (sección «Clics de una sola vez») y, para Codex y
+Antigravity, confirme que la autorización institucional cubre a OpenAI y a Google. Una tarea cuyo agente no
+está instalado **queda en espera**: el coordinador no se la pasa a otra IA por su cuenta. Solo la persona
+puede reasignarla.
 
 ## Lo que solo hacen personas
 
@@ -156,6 +160,10 @@ todavía, aunque existen en la ayuda de esta versión: `task-create` con `--task
 Run y de una tarea sí se probó (`run-create` y `task-create` con `--spec`); solo funcionan desde una terminal
 de Orca.
 
+Comprobación sin ejecutar (10 de diciembre de 2026): los 26 comandos `orca` distintos que aparecen en este
+documento y en `orquestacion/COORDINADOR.md`, con cada una de sus opciones, existen en la ayuda de la versión
+instalada (1.4.304). Eso descarta errores de escritura, pero no sustituye la prueba real.
+
 ## Clics de una sola vez
 
 La línea de comandos de Orca no puede cambiar estos ajustes; se hacen a mano, una sola vez:
@@ -172,9 +180,19 @@ La línea de comandos de Orca no puede cambiar estos ajustes; se hacen a mano, u
 Cuando estén hechos, se repiten las dos pruebas pendientes (un agente y un trabajador) antes de la primera
 jornada real.
 
+**No cambies de rama la carpeta principal desde Orca.** La carpeta principal (`~/codigodefalla22`) debe
+seguir en `claude/interfaz-web-e-integracion`. El 10 de diciembre quedó en `main` por un cambio hecho desde
+la ventana de Orca, y la interfaz web y la vista 3D dejaron de abrir (el servidor respondía «no
+encontrado»), porque `main` todavía no tiene ese trabajo. Si vuelve a pasar y `git status` no muestra
+cambios sin guardar: `git -C ~/codigodefalla22 checkout claude/interfaz-web-e-integracion`.
+
 ## Cómo sumar a Codex y a Antigravity
 
-Hoy Orca solo encuentra a Claude. Para sumar a los otros dos:
+El 10 de diciembre de 2026 quedaron hechos en esta Mac los pasos 1 a 3: `orca agent installed --json` lista
+`claude`, `codex` y `antigravity`, y los dos nuevos tienen su sesión iniciada. La lista marca a
+`antigravity` como «default» (el agente que Orca abre si no se le indica otro): el coordinador se abre
+siempre con Claude. Faltan el paso 4, que va junto con los clics de permisos, y el 5. Los pasos completos,
+por si hay que repetirlos en otra máquina:
 
 1. **Instalar su programa de terminal** con el instalador oficial de cada empresa (Codex de OpenAI; para
    Antigravity, su herramienta de terminal `agy`, de Google). Lo instala la persona.
@@ -193,7 +211,12 @@ Google: el código y los documentos del repositorio salen hacia ellos.
   no copia `.env` ni ningún otro archivo ignorado, y a propósito no existe un `.worktreeinclude`. Una prueba
   automática lo vigila.
 - **Permisos sin saltos.** Ningún agente arranca con «Full access» ni con `--dangerously-skip-permissions`.
-  Hasta que se haga el clic de permisos, no se lanza ningún agente.
+  Hasta que se haga el clic de permisos, no se lanza ningún agente. En esta Mac hay además un candado en
+  los ajustes de Claude Code del usuario (`~/.claude/settings.json`,
+  `permissions.disableBypassPermissionsMode`), que según su documentación impide a Claude arrancar sin
+  pedir permisos aunque se lo pidan. No se probó con un lanzamiento real, no cubre a Codex ni a
+  Antigravity y puede no cubrir los chats propios de Orca, donde es Orca quien contesta los permisos: el
+  clic sigue siendo necesario.
 - **Telemetría apagada** con el clic de arriba.
 - **Suscripción compartida.** Los agentes de Claude que abre Orca gastan la misma suscripción que la app de
   Claude. Con 2 trabajadores y el coordinador, el límite de uso se agota más rápido: conviene revisar el

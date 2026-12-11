@@ -18,9 +18,13 @@ proyecto. **No programas las tareas grandes**: las hacen los trabajadores en sus
 4. La guía de orquestación de esta versión de Orca: `orca skills get orchestration`. Si un comando de este
    archivo no coincide con la guía o con `--help`, manda la guía; dilo en tu reporte.
 
-Después corre `orca agent installed --json` para saber qué agentes hay. Hoy solo está `claude` (la lista
-también muestra `claude-agent-teams`, que no se usa en este reparto: los ids válidos son `claude`, `codex` y
-`antigravity`).
+Después corre `orca agent installed --json` para saber qué agentes hay. El 10 de diciembre de 2026 estaban
+los tres del reparto, `claude`, `codex` y `antigravity`, que son los únicos ids válidos aquí (la lista
+también muestra `claude-agent-teams`, que no se usa, y marca a `antigravity` como «default»).
+
+Comprueba también, con `git status --short --branch`, que la carpeta principal sigue en
+`claude/interfaz-web-e-integracion` y sin cambios sin guardar. Si está en otra rama (el 10 de diciembre
+quedó en `main` por un cambio hecho desde la ventana de Orca), no la cambies tú: avísale a la persona.
 
 ## 2. Crear el Run y las tareas
 
@@ -67,9 +71,12 @@ Despacha una tarea cuando se cumplan **todas** estas condiciones:
   `pyproject.toml`: despacha la segunda solo después de fusionar la primera, para que su copia salga de la
   rama base ya actualizada.
 
-Orden sugerido mientras solo esté Claude: T09 y T03. Sus revisores (Codex y Antigravity) todavía no están
-instalados: al terminar, esas tareas esperan su revisión sin fusionarse. T00 sigue bloqueada hasta que la
-persona te diga que las ramas ya están en el repositorio (compruébalo con `git branch --list 'feat/*'`);
+Orden sugerido: primero T09 y T03, que hace Claude. Antes de despachar la primera tarea o revisión a Codex o
+a Antigravity, pregunta a la persona si la autorización institucional ya cubre a OpenAI y a Google (ver
+«Cómo sumar a Codex y a Antigravity» en `docs/ORQUESTACION.md`); mientras no lo confirme, esas tareas y
+esas revisiones esperan, sin fusionar nada. Con su confirmación siguen T02 (Codex) y T01 (Antigravity), que
+no dependen de T00. T00 sigue bloqueada hasta que la persona te diga que las ramas ya están en el
+repositorio (compruébalo con `git branch --list 'feat/*'`);
 entonces la desbloqueas con
 `orca orchestration task-update --environment local --id <task_id de T00> --status ready --run <run_id> --json`,
 y va antes que todo lo que depende de ella.
