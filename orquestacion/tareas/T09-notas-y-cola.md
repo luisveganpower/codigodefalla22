@@ -42,8 +42,18 @@ Dos piezas de la fase 9 de `docs/PLAN.md`:
 2. La nota en el primer mensaje al modelo, marcada como contexto de la app y no como instrucción.
 3. Notas ficticias para las apps de `ejemplos/apps.yaml`.
 4. Una cola con un número configurable de diagnósticos simultáneos; los que esperan quedan en un estado
-   visible (por ejemplo «en cola») en la API.
+   visible en la API. Si agregas un estado nuevo (por ejemplo `en_cola`), agrégalo también a `ESTADOS` en
+   `src/agente_diagnostico/interfaz/js/formato.js` con `final: false` y revisa cómo lo muestra
+   `src/agente_diagnostico/interfaz/js/vistas/detalle.js`: la interfaz trata un estado desconocido como
+   final y deja de actualizar la incidencia. Si no agregas un estado, deja las que esperan en `recibida`,
+   que la interfaz ya explica como «en la fila». La prueba de la cola no depende de esperas por tiempo
+   (usa eventos, como `threading.Event`), porque esta Mac es lenta.
 5. Pruebas de las dos piezas con el proveedor simulado.
+6. Cada ajuste nuevo también en `.env.example`: lo exige `tests/test_despliegue.py`. Tu herramienta de
+   archivos no puede abrirlo (la regla `Read(./.env.*)` de `.claude/settings.json` también lo cubre). No
+   rodees esa regla por tu cuenta ni cambies `.claude/settings.json`: pregunta con
+   `orca orchestration ask` qué líneas agregar y cómo, y espera la respuesta. `.env.example` es el ejemplo
+   sin secretos; `.env` no se lee ni se crea nunca.
 
 ## Criterios de aceptación
 
@@ -60,3 +70,7 @@ Dos piezas de la fase 9 de `docs/PLAN.md`:
 - Escribir notas reales o leer `conocimiento/`.
 - Una cola externa (Redis, RabbitMQ u otro servicio): basta una cola dentro del proceso.
 - Editar notas desde la interfaz web.
+- `README.md` y los documentos de `docs/`: los pone al día T03, después de esta tarea. Lo que haya que
+  documentar de tu trabajo (por ejemplo, los ajustes nuevos), anótalo en tu reporte.
+- `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `orquestacion/`, `orca.yaml`, `scripts/preparar-worktree.sh`,
+  `tests/test_orquestacion.py` y `.claude/settings.json`: los cambia la persona.

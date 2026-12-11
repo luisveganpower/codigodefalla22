@@ -44,14 +44,14 @@ Se basa en [PLAN.md](PLAN.md) y [BITACORA.md](BITACORA.md). Cada tarea tiene su 
 | 3, 4 y 5 | Pruebas contra QA de Kubernetes, bitácoras, código desplegado y Oracle, y ligar la copia del código con la imagen desplegada | Solo personas, guiadas con [PROMPT-MAESTRO.md](PROMPT-MAESTRO.md) | — | Esperan accesos |
 | 6 | T06: correlación entre frontend y backend en el reporte | Antigravity | Claude | Espera T00 |
 | 7 | T07: autenticación institucional (Keycloak, OIDC) | Codex | Claude | Espera T00 |
-| 7 | T02: auditoría a fondo del código por un modelo distinto al que lo escribió (incluye repetir la revisión de las correcciones del 4 de diciembre) | Codex | Claude | Lista para empezar |
+| 7 | T02: auditoría a fondo del código por un modelo distinto al que lo escribió (incluye repetir la revisión de las correcciones del 4 de diciembre) | Codex | Claude | Espera la autorización de OpenAI |
 | 7 | Revisión del depurador con logs reales, política de red y proxy, configuración permitida de Keycloak y firma de seguridad | Solo personas, con el responsable de seguridad | — | Esperan accesos y la decisión 5 del plan |
 | 8 | T08: más casos ficticios de evaluación | Antigravity | Codex | Espera T00 |
 | 8 | Casos reales y comparación de modelos con datos de la institución | Solo personas | — | Esperan accesos y autorización |
-| 9 | T01: prueba completa de la interfaz web y la vista 3D, y corrección de defectos | Antigravity | Codex | Lista para empezar |
+| 9 | T01: prueba completa de la interfaz web y la vista 3D, y corrección de defectos | Antigravity | Codex | Espera la autorización de Google |
 | 9 | T09: notas por aplicación y cola de trabajos | Claude | Codex | Lista para empezar |
 | 9 | Más aplicaciones en el catálogo real y notas reales de cada app | Solo personas | — | Después del piloto |
-| Todas | T03: poner al día BITACORA, README, ARQUITECTURA, PLAN, INSTALACION y PROMPTS | Claude | Antigravity | Lista para empezar |
+| Todas | T03: poner al día BITACORA, README, ARQUITECTURA, PLAN, INSTALACION y PROMPTS | Claude | Antigravity | Va al final de la jornada |
 | Todas | T10: reporte de estatus para el cliente | Claude (coordinador) | Persona | Al cierre |
 
 Al cierre del 10 de diciembre de 2026 Orca encuentra instalados a los tres (`claude`, `codex` y
@@ -120,7 +120,7 @@ Antes de la primera vez, haz los clics de la sección siguiente. Los comandos se
 ```bash
 orca status                 # debe decir runtimeState ready
 orca repo list --json       # debe aparecer codigodefalla22 con el id 459d7c81-c0f8-41c7-bf0a-b97caa8f2ce7
-orca agent installed --json # qué agentes encuentra Orca (hoy solo claude)
+orca agent installed --json # qué agentes encuentra Orca (desde el 10 de diciembre: claude, codex y antigravity)
 ```
 
 **Abrir al coordinador.** En Orca, en la barra de la izquierda, elige el proyecto `codigodefalla22`, abre su
@@ -129,6 +129,12 @@ carpeta principal y abre una pestaña nueva de Claude. Escríbele:
 ```text
 Lee orquestacion/COORDINADOR.md y síguelo al pie de la letra.
 ```
+
+Antes, cierra en Orca las pestañas de chats de Claude que sigan abiertas en la carpeta principal (por
+ejemplo, la de la prueba del 11 de diciembre), para que el coordinador no se confunda de chat. Si el
+coordinador se detiene (por ejemplo, por el límite de uso), escríbele «continúa» en el mismo chat; si abres
+otro, dale el mismo encargo: el coordinador revisa primero si ya hay una jornada en curso. Si un trabajador
+terminó o pide algo y el coordinador no reacciona, escríbele en su chat: «revisa los avisos».
 
 Lo mismo por comando (probado el 11 de diciembre de 2026 con una pregunta de prueba, no con este encargo):
 
@@ -184,8 +190,9 @@ de principio a fin: `run-create`, `task-create` (con `--task-title`, `--spec-fil
   `orca orchestration run-use --id <run_id> --json`.
 
 Lo que **sigue sin probarse**: una tarea real con cambios de código, la revisión cruzada con Codex o
-Antigravity, la fusión, los mensajes entre agentes (`send`, `reply`), negar un permiso (`deny`) y coordinar
-desde un chat de Orca (en la prueba el coordinador fue una terminal).
+Antigravity, la fusión, los mensajes entre agentes (`send`, `reply`), negar un permiso (`deny`), coordinar
+desde un chat de Orca (en la prueba el coordinador fue una terminal), que Orca despierte a un coordinador que
+es chat, y qué pasa si el coordinador se queda sin límite de uso a media corrida.
 
 Comprobación sin ejecutar (10 de diciembre de 2026): los 26 comandos `orca` distintos que aparecían ese día
 en este documento y en `orquestacion/COORDINADOR.md`, con cada una de sus opciones, existen en la ayuda de
@@ -257,5 +264,6 @@ Google: el código y los documentos del repositorio salen hacia ellos.
 - **Nada sale sin la persona.** Ningún agente hace `git push`, usa `svn`, toca `main`, entra a QA ni trabaja
   con datos reales.
 - **Archivos de orquestación protegidos.** Los trabajadores no pueden cambiar estas reglas (`CLAUDE.md`,
-  `AGENTS.md`, `GEMINI.md`, este documento, `orquestacion/`, `orca.yaml`, `scripts/preparar-worktree.sh` ni
-  `tests/test_orquestacion.py`); los cambia la persona, o el coordinador con su permiso.
+  `AGENTS.md`, `GEMINI.md`, este documento, `orquestacion/`, `orca.yaml`, `scripts/preparar-worktree.sh`,
+  `tests/test_orquestacion.py` ni `.claude/settings.json`); los cambia la persona, o el coordinador con su
+  permiso.

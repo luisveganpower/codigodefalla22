@@ -46,8 +46,11 @@ Para los números, corre las pruebas y cuenta; no copies cifras de otros documen
 ## Criterios de aceptación
 
 - Los números de pruebas coinciden con lo que da `.venv/bin/python -m pytest -q` en tu copia.
-- Cada comando que aparece en los documentos existe (`pyproject.toml`, `scripts/`) y sus opciones coinciden
-  con su `--help`.
+- Cada comando que aparece en los documentos existe. Para los de `pyproject.toml`, sus opciones coinciden
+  con su `--help` (usan `argparse`: `--help` solo muestra la ayuda y no se conecta a nada, tampoco en
+  `agente-probar-oracle` ni `agente-probar-bitacoras`). Para los de `scripts/`, compáralos con el comentario
+  «Uso» de su encabezado y no los ejecutes: `scripts/instalar.sh` no entiende `--help` y correría la
+  instalación completa y todas las pruebas.
 - Los enlaces entre documentos funcionan.
 - Ningún documento lleva nombres reales de sistemas, direcciones, cuentas, la dirección del SVN ni datos
   personales.
@@ -56,7 +59,8 @@ Para los números, corre las pruebas y cuenta; no copies cifras de otros documen
 ## Fuera de alcance
 
 - `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `docs/ORQUESTACION.md`, `orquestacion/`, `orca.yaml`,
-  `scripts/preparar-worktree.sh` y `tests/test_orquestacion.py`: los cambia la persona. En `docs/INSTALACION.md`
+  `scripts/preparar-worktree.sh`, `tests/test_orquestacion.py` y `.claude/settings.json`: los cambia la
+  persona. En `docs/INSTALACION.md`
   puedes mencionar el script, pero no cambiarlo.
 - `docs/PROMPT-MAESTRO.md` y `docs/SVN-MAC.md`, salvo un enlace roto.
 - Cambiar código.
