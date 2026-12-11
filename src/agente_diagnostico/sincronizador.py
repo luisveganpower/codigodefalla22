@@ -46,6 +46,7 @@ from __future__ import annotations
 import argparse
 import codecs
 import glob
+import json
 import locale
 import os
 import re
@@ -124,8 +125,28 @@ _KIND_SECRET = re.compile(
 _CLAVE_SECRET_GENERATOR = "secretGenerator"
 _SECRET_GENERATOR = re.compile(r"""(?:^|[\s{,\[])["']?secretGenerator["']?\s*:""", re.MULTILINE)
 _MANIFIESTOS = (".yaml", ".yml", ".json", ".tpl", ".j2", ".jinja")  # también las plantillas (Helm, Jinja)
-MAX_BYTES_YAML = 2_000_000  # un archivo más grande no es un manifiesto: solo se busca con el patrón
+# Un archivo más grande no se lee como YAML: si el patrón no lo resuelve y es candidato (menciona «Secret», aunque
+# sea en un comentario, o lleva una etiqueta que puede valer !!binary), no se puede revisar y se trata como secreto.
+MAX_BYTES_YAML = 2_000_000
 MAX_NIVELES_YAML = 200  # ningún manifiesto anida tanto; con miles de niveles el lector de YAML agota la pila
+# Una etiqueta de YAML que puede valer ``!!binary``: «!!» o «!<» en posición de etiqueta (también tras el BOM que
+# libyaml se salta al inicio de cualquier línea) o una directiva %TAG, sin la cual ``!algo`` y ``!e!algo`` no
+# llegan a tag:yaml.org,2002:binary. La palabra «Secret» puede ir codificada así: el texto se lee como YAML
+# aunque no la mencione. Un «!=» o un «Bonjour !» no cuentan.
+_POSIBLE_ETIQUETA = re.compile(r"(?:^|[\s\[{,:\ufeff])![!<]|%TAG", re.MULTILINE)
+_NO_PERMITIDO = yaml.reader.Reader.NON_PRINTABLE  # los caracteres que el lector de YAML rechaza
+_ETIQUETA_BINARIA = "tag:yaml.org,2002:binary"  # go-yaml v2, el de kubectl, la convierte en una cadena
+# Los escapes con que YAML y JSON escriben una letra (\x53, \u0053, \U00000053) y el corte de línea con barra
+# invertida de las comillas dobles de YAML (la barra, el fin de línea y la sangría que sigue).
+_ESCAPE = re.compile(
+    r"\\(?:x([0-9A-Fa-f]{2})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8})|(?:\r\n|[\n\r\x85\u2028\u2029])[ \t]*)"
+)
+# kubectl parte un YAML por las líneas que empiezan con «---» antes de leer cada documento.
+_SEPARADOR_DE_DOCUMENTOS = re.compile(r"^---.*(?:\n|\Z)", re.MULTILINE)
+_ESPACIOS = re.compile(r"\s*")
+_LLAVES_DE_JSON = re.compile(
+    r'"[^"\\]*(?:\\.[^"\\]*)*"?|[\[\]{}]', re.DOTALL
+)  # cadenas o «[]{}» fuera de ellas
 _BOMS = (
     (codecs.BOM_UTF32_LE, "utf-32-le"),  # antes que el de UTF-16: empieza con los mismos dos bytes
     (codecs.BOM_UTF32_BE, "utf-32-be"),
@@ -229,6 +250,9 @@ def _declara_secret(documento: yaml.Node | None) -> bool:
     Cuenta ``kind: Secret``, ``kind: SecretGenerator`` y la clave ``secretGenerator`` de kustomize. Recorre los
     nodos sin construir los valores: una etiqueta que PyYAML no sabe construir (``!!bool quizá``, ``!vault``)
     no impide revisar lo demás.
+
+    Una clave con ``!!binary``, o un ``kind`` con ese valor, también cuenta: go-yaml v2, el que usa kubectl,
+    convierte ``!!binary U2VjcmV0`` en la cadena «Secret», y aquí no se decodifica para revisarlo.
     """
     pendientes = [documento]
     vistos: set[int] = set()  # un alias de YAML repite el mismo nodo: se revisa una sola vez
@@ -240,12 +264,12 @@ def _declara_secret(documento: yaml.Node | None) -> bool:
         if isinstance(nodo, yaml.MappingNode):
             for clave, valor in nodo.value:
                 if isinstance(clave, yaml.ScalarNode):
-                    if clave.value == _CLAVE_SECRET_GENERATOR:
+                    if clave.value == _CLAVE_SECRET_GENERATOR or clave.tag == _ETIQUETA_BINARIA:
                         return True
                     if (
                         clave.value == "kind"
                         and isinstance(valor, yaml.ScalarNode)
-                        and valor.value in _KINDS_SECRETOS
+                        and (valor.value in _KINDS_SECRETOS or valor.tag == _ETIQUETA_BINARIA)
                     ):
                         return True
                 pendientes.extend((clave, valor))
@@ -266,6 +290,10 @@ def _yaml_demasiado_anidado(texto: str, cargador: type) -> bool:
     no tumba el proceso pero corta antes de que aquí se cuente nada. En ese tramo solo los «[» y «{» abren
     niveles: con ellos se acota por arriba lo que el lector alcanzó a anidar, para que un archivo con
     demasiados niveles se trate igual con cualquier versión.
+
+    Un carácter no permitido (DEL, salto de página…) es otra cosa: lo rechaza el lector de caracteres, antes de
+    que el escáner abra niveles, y al armar los nodos se detendrá en el mismo punto. Ahí no se cuenta nada: un
+    JSON corriente con cientos de llaves y un carácter de control no está demasiado anidado.
     """
     nivel = 0
     contado = 0  # hasta qué carácter del texto llegan los eventos ya contados
@@ -280,6 +308,8 @@ def _yaml_demasiado_anidado(texto: str, cargador: type) -> bool:
             fin = _posicion(getattr(evento, "end_mark", None))
             if fin is not None and fin > contado:
                 contado = fin
+    except yaml.reader.ReaderError:
+        return False
     except yaml.YAMLError as error:
         # Si la cota no rebasa el tope, al armar los nodos el lector se detiene en este mismo punto sin haber
         # anidado de más.
@@ -290,7 +320,10 @@ def _yaml_demasiado_anidado(texto: str, cargador: type) -> bool:
     return False
 
 
-_HOLGURA_DE_POSICION = 8  # margen: el lector puede dar posiciones un carácter atrás (no cuenta el BOM)
+# Margen: el lector puede dar posiciones un carácter atrás (no cuenta el BOM). Es deliberadamente amplio y puede
+# contar dos veces algún «[»: un YAML inválido con 185 a 200 niveles reales puede salir «demasiado anidado» y
+# tratarse como secreto. Se queda así: el error va del lado seguro.
+_HOLGURA_DE_POSICION = 8
 
 
 def _indice(valor: object) -> int | None:
@@ -308,46 +341,191 @@ def _posicion(marca: object) -> int | None:
 def _hasta_donde_leyo(error: yaml.YAMLError, largo: int) -> int:
     """Hasta qué carácter había leído el lector cuando se detuvo; el final del texto si el error no lo dice.
 
-    Los errores de sintaxis traen marcas. El de un carácter no permitido trae ``position``, que la versión en C
-    cuenta en bytes: puede quedar más adelante que el carácter, nunca más atrás.
+    Los errores de sintaxis traen marcas. El de un carácter no permitido (``ReaderError``) no llega aquí.
     """
     conocidas = [
         posicion
         for posicion in (
             _posicion(getattr(error, "problem_mark", None)),
             _posicion(getattr(error, "context_mark", None)),
-            _indice(getattr(error, "position", None)),
         )
         if posicion is not None
     ]
     return min(max(conocidas), largo) if conocidas else largo
 
 
-def _yaml_con_secret(texto: str) -> bool:
-    """¿Algún documento YAML (o JSON) del texto declara un Secret?
+def _documentos_con_secret(texto: str, cargador: type) -> bool:
+    """¿Algún documento YAML del texto declara un Secret o anida de más? Deja pasar el ``YAMLError``.
 
-    Lo que no es YAML válido no cuenta: una plantilla de Helm no es YAML y basta el patrón. Un error inesperado
-    al leerlo cuenta como Secret, igual que un documento con demasiados niveles: lo que no se pudo revisar no se
-    copia.
+    Con un carácter no permitido, el lector en C falla antes de entregar el primer documento (valida bloques de
+    16 KB), pero go-yaml, el de kubectl, lee por partes y arma un documento cerrado con «...» sin llegar a ese
+    carácter. Por eso también se revisan los documentos completos del texto que va antes de él.
     """
-    cargador = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
     try:
         if _yaml_demasiado_anidado(texto, cargador):
             return True
         return any(_declara_secret(documento) for documento in yaml.compose_all(texto, Loader=cargador))
-    except yaml.YAMLError:
+    except yaml.reader.ReaderError:
+        no_permitido = _NO_PERMITIDO.search(texto)
+        if no_permitido is not None:
+            try:
+                if _documentos_con_secret(texto[: no_permitido.start()], cargador):
+                    return True
+            except yaml.YAMLError:
+                pass  # el texto cortado no tiene por qué terminar en un documento completo
+        raise
+
+
+class _ObjetoJson(list[tuple[str, object]]):
+    """Los pares (clave, valor) de un objeto JSON, en orden y con las claves repetidas."""
+
+
+def _json_declara_secret(valor: object) -> bool:
+    """Lo mismo que ``_declara_secret``, para un valor leído con ``json`` (objetos como ``_ObjetoJson``)."""
+    pendientes = [valor]
+    while pendientes:
+        actual = pendientes.pop()
+        if isinstance(actual, _ObjetoJson):
+            for clave, contenido in actual:
+                if clave == _CLAVE_SECRET_GENERATOR:
+                    return True
+                if clave == "kind" and isinstance(contenido, str) and contenido in _KINDS_SECRETOS:
+                    return True
+                pendientes.append(contenido)
+        elif isinstance(actual, list):
+            pendientes.extend(actual)
+    return False
+
+
+def _json_demasiado_anidado(texto: str) -> bool:
+    """¿Los corchetes y llaves que están fuera de las cadenas anidan más de ``MAX_NIVELES_YAML``?
+
+    El lector de JSON de Python es recursivo: antes de usarlo se acota la profundidad.
+    """
+    nivel = 0
+    for pieza in _LLAVES_DE_JSON.finditer(texto):
+        simbolo = pieza.group()
+        if simbolo in "[{":
+            nivel += 1
+            if nivel > MAX_NIVELES_YAML:
+                return True
+        elif simbolo in "]}":
+            nivel = max(0, nivel - 1)
+    return False
+
+
+def _secuencia_json_con_secret(texto: str) -> bool:
+    """¿El texto empieza con «{» y alguno de sus objetos JSON, leídos uno tras otro, declara un Secret?
+
+    kubectl lee así todo archivo que empieza con «{», no como YAML: aplica los objetos uno por uno y se detiene
+    en el primero ilegible. Por eso una secuencia de objetos (un ConfigMap y después un Secret), que no es YAML
+    válido, puede llevar un Secret. Una plantilla que empieza con «{{» falla en el primer objeto.
+    """
+    inicio = len(texto) - len(texto.lstrip())
+    if not texto.startswith("{", inicio):
         return False
+    if _json_demasiado_anidado(texto):
+        return True
+    # Los enteros quedan como texto: Python no convierte uno de más de 4300 cifras, y kubectl sí lo lee.
+    decodificador = json.JSONDecoder(object_pairs_hook=_ObjetoJson, parse_int=str)
+    while inicio < len(texto):
+        try:
+            objeto, fin = decodificador.raw_decode(texto, inicio)
+        except json.JSONDecodeError:
+            return False
+        if _json_declara_secret(objeto):
+            return True
+        inicio = _ESPACIOS.match(texto, fin).end()  # «\s*» siempre coincide
+    return False
+
+
+def _trozos_con_secret(texto: str, cargador: type) -> bool:
+    """¿Alguno de los trozos que separan las líneas «---» declara un Secret, leído por separado?
+
+    kubectl parte el archivo por esas líneas antes de leer cada documento: aplica los primeros aunque uno
+    posterior sea ilegible (por ejemplo, por una etiqueta mal escrita, que hace fallar todo el texto aquí).
+    Un trozo ilegible se salta. Un trozo se lee solo, sin alias de otros: si no es candidato (ver
+    ``_es_candidato``), no puede declarar un Secret y no se lee.
+    """
+    trozos = _SEPARADOR_DE_DOCUMENTOS.split(texto)
+    if len(trozos) < 2:
+        return False
+    for trozo in trozos:
+        if not _es_candidato(trozo, _variantes(trozo)):
+            continue
+        try:
+            if _documentos_con_secret(trozo, cargador):
+                return True
+        except yaml.YAMLError:
+            continue
+    return False
+
+
+def _yaml_con_secret(texto: str) -> bool:
+    """¿Algún documento YAML (o JSON) del texto declara un Secret?
+
+    Si el texto completo no es YAML válido, todavía se revisa como lo lee kubectl: como una secuencia de
+    objetos JSON si empieza con «{» y por trozos entre las líneas «---». Lo que no se puede leer de ninguna de
+    esas formas no cuenta: una plantilla de Helm no es YAML y basta el patrón. Un error inesperado al leerlo
+    cuenta como Secret, igual que un documento con demasiados niveles: lo que no se pudo revisar no se copia.
+    """
+    cargador = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    try:
+        try:
+            return _documentos_con_secret(texto, cargador)
+        except yaml.YAMLError:
+            pass
+        return _secuencia_json_con_secret(texto) or _trozos_con_secret(texto, cargador)
     except Exception:
         return True
 
 
+def _reemplazo_de_escape(escape: re.Match[str]) -> str:
+    """El carácter de un escape ``\\x``, ``\\u`` o ``\\U``; nada por un corte de línea; si no es válido, igual."""
+    codigo = escape.group(1) or escape.group(2) or escape.group(3)
+    if codigo is None:
+        return ""
+    valor = int(codigo, 16)
+    return chr(valor) if valor <= sys.maxunicode else escape.group()
+
+
+def _sin_escapes(texto: str) -> str:
+    """El texto con los escapes de letras resueltos y sin los cortes de línea con barra invertida.
+
+    ``kind: "\\u0053ecret"`` (o ``\\x53``, o «Sec\\» y «ret» en la línea siguiente) declara un Secret sin que la
+    palabra aparezca escrita. Los escapes se resuelven en todo el texto, también donde YAML no los resuelve
+    (entre comillas simples, sin comillas): si el patrón reconoce ahí ``kind: '\\x53ecret'``, el archivo se
+    trata como secreto aunque no lo sea. Es un costo aceptado. Una barra doble (``\\\\x53``) en cambio no
+    engaña al patrón, porque la barra que sobra queda delante de la palabra.
+    """
+    return _ESCAPE.sub(_reemplazo_de_escape, texto)
+
+
+def _variantes(texto: str) -> list[str]:
+    """El texto y, si tiene una barra invertida, también el texto sin escapes."""
+    return [texto, _sin_escapes(texto)] if "\\" in texto else [texto]
+
+
+def _es_candidato(texto: str, variantes: list[str]) -> bool:
+    """¿Puede el texto declarar un Secret? Si menciona «Secret» o «secretGenerator» (tal cual o escritos con
+    escapes) o lleva una etiqueta que puede valer ``!!binary``."""
+    menciona = any("Secret" in variante or _CLAVE_SECRET_GENERATOR in variante for variante in variantes)
+    return menciona or _POSIBLE_ETIQUETA.search(texto) is not None
+
+
 def _texto_con_secret(texto: str, tamano: int) -> bool:
-    """¿El texto de un manifiesto declara un Secret? Primero el patrón y, si no aparece, los documentos YAML."""
-    if "Secret" not in texto and _CLAVE_SECRET_GENERATOR not in texto:
+    """¿El texto de un manifiesto declara un Secret? Primero el patrón y, si no aparece, los documentos YAML.
+
+    Solo se lee como YAML un texto candidato (ver ``_es_candidato``). El patrón se aplica al texto y al texto
+    sin escapes. Un candidato que el patrón no resuelve y que pasa de ``MAX_BYTES_YAML`` no se puede revisar: se
+    trata como secreto.
+    """
+    variantes = _variantes(texto)
+    if not _es_candidato(texto, variantes):
         return False
-    if _KIND_SECRET.search(texto) or _SECRET_GENERATOR.search(texto):
+    if any(_KIND_SECRET.search(variante) or _SECRET_GENERATOR.search(variante) for variante in variantes):
         return True
-    return tamano <= MAX_BYTES_YAML and _yaml_con_secret(texto)
+    return tamano > MAX_BYTES_YAML or _yaml_con_secret(texto)
 
 
 def _variantes_de_fin_de_linea(datos: bytes) -> list[bytes]:
@@ -367,10 +545,13 @@ def _variantes_de_fin_de_linea(datos: bytes) -> list[bytes]:
 def es_secreto_de_kubernetes(ruta: Path) -> bool:
     """¿Es un manifiesto con ``kind: Secret``? Revisa YAML (también con varios documentos), JSON y plantillas.
 
-    Busca el patrón en el texto y, si no aparece, lee los documentos YAML: así también se reconocen
-    ``kind: !!str Secret``, el valor en la línea siguiente o un alias. También cuenta el ``secretGenerator`` de
+    Busca el patrón en el texto (también con los escapes resueltos) y, si no aparece, lee los documentos YAML:
+    así también se reconocen ``kind: !!str Secret``, el valor en la línea siguiente, un alias o ``!!binary``.
+    Si el texto completo no es YAML válido, se lee como lo hace kubectl: una secuencia de objetos JSON si
+    empieza con «{» y cada trozo entre líneas «---» por separado. También cuenta el ``secretGenerator`` de
     kustomize. Lo que no se puede leer con certeza (un error del disco, UTF-16 sin BOM, un UTF-16 que svn o git
-    dejaron con un largo impar al convertir los fines de línea) se trata como secreto: no se copia.
+    dejaron con un largo impar al convertir los fines de línea, un candidato de más de ``MAX_BYTES_YAML``) se
+    trata como secreto: no se copia.
     """
     if not any(extension in ruta.name.lower() for extension in _MANIFIESTOS):
         return False

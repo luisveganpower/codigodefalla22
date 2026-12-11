@@ -41,14 +41,37 @@ corrección y pase después.
   7. **Despliegue:** `Dockerfile`, `despliegue/k8s/`, `scripts/` (salvo `scripts/preparar-worktree.sh`, que
      es de la orquestación: si le ves un problema, repórtalo sin cambiarlo).
   (Rutas dentro de `src/agente_diagnostico/` salvo las de la raíz.)
-- Corregido el 10 de diciembre, sin una segunda revisión independiente (es tu primer punto a revisar): con
-  PyYAML 6.0.4 el lector rechaza mil niveles con un error antes de entregar los eventos, y
-  `_yaml_demasiado_anidado` (`sincronizador.py`) daba por bueno un archivo con demasiados niveles. Ahora acota
-  lo que el lector alcanzó a leer con los «[» y «{» de ese tramo; las pruebas están en
-  `tests/test_sincronizador.py`. Intenta romperlo con las dos versiones (6.0.3 y 6.0.4) y con el lector en
-  Python puro. Dos cosas que quedaron a propósito y conviene que juzgues: un archivo ilegible (carácter de
-  control) con más de 200 «[» o «{» antes del error ahora se trata como secreto, y un JSON válido que PyYAML
-  no puede leer (por ejemplo, con un carácter DEL dentro de un texto) sigue dependiendo solo del patrón.
+- Corregido el 10 de diciembre y revisado ese mismo día por segunda vez, por otros agentes de Claude: tú eres
+  el primer modelo distinto que lo ve, y es tu primer punto a revisar. Con PyYAML 6.0.4 el lector rechaza mil
+  niveles con un error antes de entregar los eventos, y `_yaml_demasiado_anidado` (`sincronizador.py`) daba
+  por bueno un archivo con demasiados niveles; ahora acota lo que el lector alcanzó a leer con los «[» y «{»
+  de ese tramo. La segunda revisión confirmó ese arreglo y encontró huecos que ya existían en el filtro de
+  Secrets, cerrados el mismo día:
+  - la palabra escrita con escapes (`\u0053ecret`, `\x53ecret`, un corte de línea con barra invertida);
+  - `kind: !!binary …`, también detrás de un BOM a media línea;
+  - una secuencia de objetos JSON (un ConfigMap y después un Secret);
+  - un archivo de más de 2 MB, que no se revisa: si menciona «Secret» o lleva una etiqueta que puede valer
+    `!!binary`, ahora se trata como secreto;
+  - un documento ilegible después del que declara el Secret: se revisa cada trozo entre líneas «---» y, si
+    hay un carácter no permitido, también lo que va antes de él.
+
+  También se deshizo una regla del primer arreglo: un carácter no permitido (DEL, salto de página) ya no hace
+  que se cuenten corchetes, así que un JSON corriente con cientos de llaves y un carácter de control ya no se
+  trata como secreto. Las pruebas están en `tests/test_sincronizador.py`; las que piden un comportamiento
+  nuevo fallan con el código anterior. Intenta romperlo con las dos versiones (6.0.3 y 6.0.4) y con el lector
+  en Python puro. Lo que quedó a propósito o sin comprobar, para que lo juzgues:
+  - nada se probó contra kubectl ni go-yaml, que no estaban instalados: lo que el código y sus comentarios
+    dicen de cómo leen un archivo es razonamiento;
+  - un manifiesto de más de 2 MB que solo menciona «Secret» en un comentario ya no se copia;
+  - `kind: '\x53ecret'` (entre comillas simples o sin comillas, donde YAML no resuelve escapes) se marca de
+    más;
+  - la holgura de 8 posiciones puede dar por «demasiado anidado» un YAML inválido con 185 a 200 niveles;
+  - una clave `!!binary` justo después de «?» en un flujo no hace que el archivo se lea como YAML (no se
+    encontró cómo declarar un Secret solo con eso);
+  - los trozos solo se separan con «---» después de un salto de línea `\n`, y no se revisó si alguna capa de
+    Go lee «KIND» como `kind` en un JSON;
+  - un archivo hostil de 2 MB con miles de líneas «---» tarda unos 8 segundos en una laptop de 2017 (antes,
+    unos 5).
 
 ## Qué entregar
 

@@ -699,6 +699,198 @@ def test_una_plantilla_con_cientos_de_llaves_no_cuenta_como_demasiado_anidada(tm
     assert not es_secreto_de_kubernetes(plantilla)
 
 
+def _manifiesto(carpeta: Path, nombre: str, texto: str) -> Path:
+    archivo = carpeta / nombre
+    archivo.write_text(texto, encoding="utf-8", newline="")
+    return archivo
+
+
+# 150 objetos con dos niveles cada uno: más de 300 llaves en un JSON corriente.
+_OBJETOS_JSON = ", ".join(f'{{"n{i}": {{"v": {i}}}}}' for i in range(150))
+
+
+def test_un_caracter_no_permitido_no_vuelve_secreto_un_archivo_con_muchas_llaves(tmp_path: Path):
+    """El lector rechaza el carácter (DEL, salto de página) antes de abrir niveles: las llaves no cuentan."""
+    json_corriente = '{"nota": "Secret de ejemplo", "items": [' + _OBJETOS_JSON + "]}\n\x7f"
+    assert not es_secreto_de_kubernetes(_manifiesto(tmp_path, "valores.json", json_corriente))
+    configmap = (
+        "kind: ConfigMap\nnota: Secret de ejemplo\ndata:\n"
+        + "".join(f"  m{i}: {{a: 1}}\n" for i in range(210))
+        + "\x0c\n"
+    )
+    assert not es_secreto_de_kubernetes(_manifiesto(tmp_path, "configmap.yaml", configmap))
+    # Con un Secret declarado (la clave escrita con un escape) el carácter no lo esconde.
+    con_secret = '{"items": [' + _OBJETOS_JSON + ', {"\\u006bind": "Secret"}]}\n\x7f'
+    assert es_secreto_de_kubernetes(_manifiesto(tmp_path, "con-secret.json", con_secret))
+    # Sin el patrón, que ya reconoce el escape: lo encuentran los lectores.
+    assert sincronizador._yaml_con_secret(con_secret)
+    binario = "kind: ConfigMap\ndata:\n" + "".join(f"  m{i}: {{a: 1}}\n" for i in range(210))
+    binario += "items:\n- kind: !!binary U2VjcmV0\n...\n\x0c\n"
+    assert sincronizador._yaml_con_secret(binario)
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        pytest.param('apiVersion: v1\nkind: "\\u0053ecret"\n', id="u-de-yaml"),
+        pytest.param('apiVersion: v1\nkind: "\\x53ecret"\n', id="x-de-yaml"),
+        pytest.param('{"apiVersion": "v1", "kind": "\\u0053ecret"}', id="u-de-json"),
+        pytest.param('apiVersion: v1\nkind: "\\U00000053ecret"\n', id="U-de-yaml"),
+        pytest.param('apiVersion: v1\nkind: "Sec\\\n    ret"\n', id="corte-de-linea"),
+        pytest.param('apiVersion: v1\r\nkind: "Sec\\\r\n    ret"\r\n', id="corte-de-linea-crlf"),
+        pytest.param('apiVersion: v1\nkind: "Sec\\\u2028    ret"\n', id="corte-de-linea-u2028"),
+        pytest.param('"\\x73ecretGenerator": [{name: ficticio, literals: [a=b]}]\n', id="secret-generator"),
+    ],
+)
+def test_la_palabra_escrita_con_escapes_no_esconde_el_secret(tmp_path: Path, texto: str):
+    assert es_secreto_de_kubernetes(_manifiesto(tmp_path, "m.yaml", texto))
+
+
+def test_los_escapes_de_un_json_corriente_no_lo_vuelven_secreto(tmp_path: Path):
+    textos = '{"titulo": "Caf\\u00e9 ficticio", "aviso": "\\u00e9xito"}\n'
+    assert not es_secreto_de_kubernetes(_manifiesto(tmp_path, "textos.json", textos))
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        pytest.param("apiVersion: v1\nkind: !!binary U2VjcmV0\n", id="kind-binario"),
+        pytest.param("apiVersion: v1\nkind: !<tag:yaml.org,2002:binary> U2VjcmV0\n", id="etiqueta-completa"),
+        pytest.param("apiVersion: v1\n!!binary a2luZA==: ConfigMap\n", id="clave-binaria"),
+        pytest.param("%TAG !e! tag:yaml.org,2002:\n---\nkind: !e!binary U2VjcmV0\n", id="directiva-tag"),
+        pytest.param("kind: !<tag:yaml.org,2002:%62inary> U2VjcmV0\n", id="etiqueta-con-por-ciento"),
+        pytest.param('{"kind":!!binary U2VjcmV0}\n', id="tras-dos-puntos"),
+        # libyaml se salta un BOM al inicio de cualquier línea: la etiqueta va justo después.
+        pytest.param("apiVersion: v1\nkind:\n\ufeff!!binary U2VjcmV0\n", id="tras-un-bom"),
+        pytest.param(
+            "apiVersion: v1\nkind:\n\ufeff!<tag:yaml.org,2002:binary> U2VjcmV0\n", id="bom-y-completa"
+        ),
+        pytest.param("apiVersion: v1\r\nkind:\r\n\ufeff!!binary U2VjcmV0\r\n", id="bom-y-crlf"),
+    ],
+)
+def test_un_valor_en_binario_de_yaml_cuenta_como_secret(tmp_path: Path, texto: str):
+    """go-yaml v2, el de kubectl, convierte ``!!binary U2VjcmV0`` en «Secret»; aquí no se decodifica."""
+    assert es_secreto_de_kubernetes(_manifiesto(tmp_path, "m.yaml", texto))
+
+
+def test_un_script_con_signos_de_admiracion_y_barras_no_es_secreto(tmp_path: Path):
+    configmap = (
+        "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: ficticio\ndata:\n  revisar.sh: |\n"
+        '    if [ "$MODO" != "qa" ]; then\n      echo "otro modo\\n" \\\n        >&2\n    fi\n'
+    )
+    assert not es_secreto_de_kubernetes(_manifiesto(tmp_path, "configmap.yaml", configmap))
+
+
+def test_una_secuencia_de_objetos_json_se_lee_como_kubectl(tmp_path: Path):
+    """kubectl lee objeto por objeto todo archivo que empieza con «{» y se detiene en el primero ilegible."""
+    secuencia = '{"kind": "ConfigMap"}\n{"apiVersion": "v1", "\\u006bind": "Secret"}\n'
+    assert es_secreto_de_kubernetes(_manifiesto(tmp_path, "secuencia.json", secuencia))
+    assert sincronizador._yaml_con_secret(secuencia)
+    # Después de un objeto ilegible kubectl ya no aplica nada. (El patrón, que va antes, sí lo marcaría.)
+    tras_ilegible = '{"kind": "ConfigMap"}\n{roto}\n{"kind": "Secret"}\n'
+    assert not sincronizador._yaml_con_secret(tras_ilegible)
+    # Un número de más de 4300 cifras no detiene la lectura (Python no lo convierte en int; kubectl lo lee).
+    numero = '{"kind": "Event", "count": ' + "9" * 5000 + "}\n"
+    assert not sincronizador._yaml_con_secret('{"kind": "ConfigMap", "nota": "Secret"}\n' + numero)
+    assert sincronizador._yaml_con_secret('{"kind": "ConfigMap"}\n' + numero + '{"\\u006bind": "Secret"}\n')
+    # Una plantilla que empieza con «{{» falla en el primer objeto: queda solo el patrón.
+    plantilla = '{{- toJson .Values | nindent 2 }}\n{"kind": "ConfigMap", "nota": "Secret"}\n'
+    assert not es_secreto_de_kubernetes(_manifiesto(tmp_path, "plantilla.json", plantilla))
+
+
+def test_un_json_con_demasiados_niveles_y_un_caracter_no_permitido_no_tumba_el_proceso(tmp_path: Path):
+    """El lector de JSON de Python es recursivo: la profundidad se acota antes. En un proceso aparte."""
+    codigo = (
+        "import sys\nfrom pathlib import Path\n"
+        "from agente_diagnostico.sincronizador import es_secreto_de_kubernetes\n"
+        "for niveles in (300, 60_000):\n"
+        "    archivo = Path(sys.argv[1]) / f'hondo-{niveles}.json'\n"
+        "    archivo.write_text('{\"nota\": \"Secret de ejemplo\", \"datos\": ' + '[' * niveles + ']' * niveles"
+        " + '}\\x7f', encoding='utf-8')\n"
+        "    print(es_secreto_de_kubernetes(archivo))\n"
+    )
+    entorno = {**os.environ, "PYTHONPATH": os.pathsep.join(ruta for ruta in sys.path if ruta)}
+    proceso = subprocess.run(
+        [sys.executable, "-c", codigo, str(tmp_path)],
+        capture_output=True,
+        text=True,
+        env=entorno,
+        cwd=tmp_path,
+        check=False,
+    )
+    assert proceso.returncode == 0, proceso.stderr
+    assert proceso.stdout.split() == ["True", "True"]
+
+
+def test_un_documento_ilegible_no_esconde_un_secret_en_un_documento_anterior(tmp_path: Path):
+    # kubectl parte por las líneas «---» antes de leer: aplica el primero aunque el segundo sea ilegible.
+    texto = "base: &tipo Secret\nkind: *tipo\n---\nkind: ConfigMap\nnota: \x7f\n"
+    assert es_secreto_de_kubernetes(_manifiesto(tmp_path, "m.yaml", texto))
+
+
+_RELLENO_DE_10_KB = "# relleno ficticio\n" * 530  # más que lo que go-yaml lee de una vez, menos que 16 KB
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        pytest.param("base: &t Secret\nkind: *t\n...\nx: \x7f\n", id="justo-despues"),
+        pytest.param("base: &t Secret\nkind: *t\n...\n" + _RELLENO_DE_10_KB + "x: \x7f\n", id="tras-relleno"),
+        pytest.param("base: &t Secret\nkind: *t\n...\n" + _RELLENO_DE_10_KB + "\x0c\n", id="salto-de-pagina"),
+        pytest.param(
+            "kind: ConfigMap\n---\nbase: &t Secret\nkind: *t\n...\n" + _RELLENO_DE_10_KB + "\x7f\n",
+            id="en-el-segundo-trozo",
+        ),
+    ],
+)
+def test_un_caracter_no_permitido_no_esconde_un_documento_cerrado_con_tres_puntos(tmp_path: Path, texto: str):
+    """El lector en C falla antes de entregar el documento; go-yaml lo arma sin llegar al carácter."""
+    assert es_secreto_de_kubernetes(_manifiesto(tmp_path, "m.yaml", texto))
+
+
+def test_por_trozos_solo_se_leen_los_candidatos_y_cada_uno_con_su_tope(monkeypatch: pytest.MonkeyPatch):
+    cargador = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    hondo = "nota: Secret de ejemplo\nx: " + "[" * 300 + "]" * 300 + "\n"
+    assert sincronizador._trozos_con_secret("kind: ConfigMap\n---\n" + hondo, cargador)
+    leidos: list[str] = []
+    original = sincronizador._documentos_con_secret
+
+    def contar(trozo: str, cargador_: type) -> bool:
+        leidos.append(trozo)
+        return original(trozo, cargador_)
+
+    monkeypatch.setattr(sincronizador, "_documentos_con_secret", contar)
+    texto = "# Secret de ejemplo\n" + "---\na: b\n" * 50
+    assert not sincronizador._trozos_con_secret(texto, cargador)
+    assert leidos == ["# Secret de ejemplo\n"]
+
+
+def test_una_plantilla_de_helm_con_varios_recursos_no_es_secreto(tmp_path: Path):
+    plantilla = (
+        "apiVersion: v1\nkind: Service\nmetadata:\n  name: {{ .Release.Name }}\n---\n"
+        "{{- if .Values.activo }}\napiVersion: apps/v1\nkind: Deployment\nspec:\n  template:\n    spec:\n"
+        "      imagePullSecrets:\n        - name: {{ .Values.registro }}\n{{- end }}\n---\n"
+        "apiVersion: v1\nkind: ConfigMap\ndata:\n  modo: {{ .Values.modo | quote }}\n"
+    )
+    assert not es_secreto_de_kubernetes(_manifiesto(tmp_path, "recursos.yaml", plantilla))
+
+
+def test_un_archivo_demasiado_grande_para_revisar_cuenta_como_secret(tmp_path: Path):
+    relleno = "# relleno\n" * (sincronizador.MAX_BYTES_YAML // 10 + 1)
+    grande = _manifiesto(tmp_path, "grande.yaml", relleno + "base: &tipo Secret\nkind: *tipo\n")
+    assert es_secreto_de_kubernetes(grande)
+    con_bom = _manifiesto(tmp_path, "con-bom.yaml", relleno + "kind:\n\ufeff!!binary U2VjcmV0\n")
+    assert es_secreto_de_kubernetes(con_bom)
+    # Un «!» que no puede ser una etiqueta binaria («!=», «Bonjour !») no vuelve candidato al archivo.
+    script = _manifiesto(tmp_path, "script.yaml", 'x: "[ $A != b ] && echo Bonjour !"\n' * 60_000)
+    assert not es_secreto_de_kubernetes(script)
+    # Sin mencionar «Secret» ni llevar etiquetas de YAML no hay nada que revisar.
+    corriente = _manifiesto(
+        tmp_path, "corriente.yaml", "clave: 1\n" * (sincronizador.MAX_BYTES_YAML // 9 + 1)
+    )
+    assert not es_secreto_de_kubernetes(corriente)
+
+
 def test_patrones_de_exclusion():
     exclusiones = Exclusiones(
         ["*.log", "node_modules", "docs/*.pdf", "config/**/local.*", "/tmp", "./build/"]
