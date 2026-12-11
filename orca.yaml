@@ -1,0 +1,10 @@
+# Configuración de Orca para este repositorio.
+# Orca crea una copia de trabajo (git worktree) por cada agente; este archivo le dice cómo dejarla lista.
+
+scripts:
+  # Se ejecuta en cada copia nueva: crea .venv con uv e instala el proyecto con sus extras.
+  # No copia .env ni ningún otro archivo ignorado por git (a propósito no hay .worktreeinclude).
+  setup: bash scripts/preparar-worktree.sh
+
+# El agente no arranca hasta que termina la preparación: así nunca trabaja con un .venv a medias.
+setupAgentStartupPolicy: wait-for-setup
