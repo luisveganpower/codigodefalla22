@@ -260,8 +260,15 @@ def _yaml_demasiado_anidado(texto: str, cargador: type) -> bool:
     Armar los nodos es recursivo: con miles de niveles (bastan unos KB de «[[[[…»), la versión en C del lector
     agota la pila y tumba el proceso entero, sin una excepción que se pueda atrapar. Los eventos, en cambio, se
     entregan uno por uno: aquí solo se cuentan, y se corta en cuanto se rebasa el tope.
+
+    El lector se adelanta al texto (hasta 1024 caracteres de una línea) antes de entregar cada evento, y puede
+    detenerse ahí: por un error de sintaxis o, desde PyYAML 6.0.4, por su propio tope de anidamiento, que ya
+    no tumba el proceso pero corta antes de que aquí se cuente nada. En ese tramo solo los «[» y «{» abren
+    niveles: con ellos se acota por arriba lo que el lector alcanzó a anidar, para que un archivo con
+    demasiados niveles se trate igual con cualquier versión.
     """
     nivel = 0
+    contado = 0  # hasta qué carácter del texto llegan los eventos ya contados
     try:
         for evento in yaml.parse(texto, Loader=cargador):
             if isinstance(evento, yaml.CollectionStartEvent):
@@ -270,10 +277,50 @@ def _yaml_demasiado_anidado(texto: str, cargador: type) -> bool:
                     return True
             elif isinstance(evento, yaml.CollectionEndEvent):
                 nivel -= 1
-    except yaml.YAMLError:
-        # Hasta el error no se rebasó el tope, y al armar los nodos el lector se detiene en ese mismo punto.
-        pass
+            fin = _posicion(getattr(evento, "end_mark", None))
+            if fin is not None and fin > contado:
+                contado = fin
+    except yaml.YAMLError as error:
+        # Si la cota no rebasa el tope, al armar los nodos el lector se detiene en este mismo punto sin haber
+        # anidado de más.
+        desde = max(0, contado - _HOLGURA_DE_POSICION)
+        hasta = _hasta_donde_leyo(error, len(texto)) + _HOLGURA_DE_POSICION
+        tramo = texto[desde:hasta]
+        return nivel + tramo.count("[") + tramo.count("{") > MAX_NIVELES_YAML
     return False
+
+
+_HOLGURA_DE_POSICION = 8  # margen: el lector puede dar posiciones un carácter atrás (no cuenta el BOM)
+
+
+def _indice(valor: object) -> int | None:
+    """``valor`` si sirve como posición dentro de un texto; si no, ``None``."""
+    if isinstance(valor, int) and not isinstance(valor, bool) and valor >= 0:
+        return valor
+    return None
+
+
+def _posicion(marca: object) -> int | None:
+    """El índice dentro del texto que trae una marca del lector de YAML, si lo trae."""
+    return _indice(getattr(marca, "index", None))
+
+
+def _hasta_donde_leyo(error: yaml.YAMLError, largo: int) -> int:
+    """Hasta qué carácter había leído el lector cuando se detuvo; el final del texto si el error no lo dice.
+
+    Los errores de sintaxis traen marcas. El de un carácter no permitido trae ``position``, que la versión en C
+    cuenta en bytes: puede quedar más adelante que el carácter, nunca más atrás.
+    """
+    conocidas = [
+        posicion
+        for posicion in (
+            _posicion(getattr(error, "problem_mark", None)),
+            _posicion(getattr(error, "context_mark", None)),
+            _indice(getattr(error, "position", None)),
+        )
+        if posicion is not None
+    ]
+    return min(max(conocidas), largo) if conocidas else largo
 
 
 def _yaml_con_secret(texto: str) -> bool:

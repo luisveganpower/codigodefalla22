@@ -642,6 +642,63 @@ def test_contar_los_niveles_no_esconde_un_secret_antes_de_un_documento_roto():
     assert not sincronizador._yaml_con_secret("clave: valor\n---\n{ roto\n")
 
 
+def test_los_niveles_cuentan_aunque_el_lector_se_detenga_antes_de_entregarlos():
+    """El lector de YAML lee por adelantado (hasta 1024 caracteres de la línea) y puede detenerse ahí.
+
+    Las listas ya leídas no llegan como eventos: se acotan con los «[» y «{» del tramo que alcanzó a leer.
+    """
+    cargador = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+    def con_error_en_la_misma_linea(niveles: int) -> str:
+        return "nota: Secret de ejemplo\ndatos: " + "[" * niveles + ' "sin cerrar\n'
+
+    # Las comillas sin cerrar detienen al lector cuando solo ha entregado la primera de las 300 listas.
+    assert sincronizador._yaml_demasiado_anidado(con_error_en_la_misma_linea(300), cargador)
+    assert sincronizador._yaml_con_secret(con_error_en_la_misma_linea(300))
+    # Con pocos niveles el mismo error no cuenta: lo que no es YAML válido se deja al patrón.
+    assert not sincronizador._yaml_demasiado_anidado(con_error_en_la_misma_linea(20), cargador)
+    assert not sincronizador._yaml_con_secret(con_error_en_la_misma_linea(20))
+
+
+def test_el_tope_de_niveles_del_propio_lector_cuenta_como_demasiado_anidado(monkeypatch: pytest.MonkeyPatch):
+    """PyYAML 6.0.4 rechaza mil niveles con un error, antes de entregar los eventos que aquí se cuentan.
+
+    Con 6.0.3 no hay tal error: se reproduce aquí para que la prueba valga con cualquier versión instalada.
+    """
+    cargador = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    leer = yaml.parse
+
+    def como_pyyaml_6_0_4(texto: str, Loader: type) -> Iterator[yaml.Event]:
+        listas = 0
+        for evento in leer(texto, Loader=Loader):
+            listas += isinstance(evento, yaml.SequenceStartEvent)
+            if listas == 2:  # el lector ya leyó mil «[» de corrido y se detiene en el número mil
+                marca = yaml.Mark("<unicode string>", texto.index("[") + 999, 1, 0, None, None)
+                raise yaml.scanner.ScannerError(
+                    "while increasing flow level", marca, "exceeded maximum nesting depth", marca
+                )
+            yield evento
+
+    monkeypatch.setattr(yaml, "parse", como_pyyaml_6_0_4)
+    hostil = "nota: Secret de ejemplo\ndatos: " + "[" * 60_000 + "]" * 60_000 + "\n"
+    assert sincronizador._yaml_demasiado_anidado(hostil, cargador)
+    # El mismo corte sin niveles de más: dos listas y mil caracteres de relleno que no abren nada.
+    inofensivo = "nota: Secret de ejemplo\ndatos: [[" + "a" * 1_000 + "]]\n"
+    assert not sincronizador._yaml_demasiado_anidado(inofensivo, cargador)
+
+
+def test_una_plantilla_con_cientos_de_llaves_no_cuenta_como_demasiado_anidada(tmp_path: Path):
+    # No es YAML válido: el lector se detiene en la primera línea y las llaves de las demás no son niveles.
+    plantilla = tmp_path / "despliegue.yaml"
+    plantilla.write_text(
+        "{{- if .Values.activo }}\nimagePullSecrets:\n"
+        + "  - name: {{ .Values.nombre }}\n" * 300
+        + "{{- end }}\n",
+        encoding="utf-8",
+    )
+    assert not es_secreto_de_kubernetes(plantilla)
+
+
 def test_patrones_de_exclusion():
     exclusiones = Exclusiones(
         ["*.log", "node_modules", "docs/*.pdf", "config/**/local.*", "/tmp", "./build/"]

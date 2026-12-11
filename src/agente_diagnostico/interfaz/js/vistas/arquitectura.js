@@ -10,8 +10,11 @@ import { actividad, aviso, boton, encabezadoDeVista, enlaceBoton } from './comun
 
 const ALTO_MINIMO_PX = 560;
 
-/** Cada reintento pide el módulo con una dirección distinta para que el navegador lo vuelva a descargar. */
-let intentos = 0;
+/**
+ * Cargas fallidas del módulo 3D. El navegador recuerda un `import()` que falló, así que solo después de una
+ * falla se pide el módulo con otra dirección; mientras no falle, cada visita reutiliza el que ya se cargó.
+ */
+let fallos = 0;
 
 function desmontar(instancia) {
   try {
@@ -83,8 +86,7 @@ export function montar(contenedor, parametros, contexto) {
     cargandoModulo = true;
     poner(lienzo, el('div', { class: 'arquitectura__aviso' }, actividad('Cargando la vista 3D…')));
     try {
-      intentos += 1;
-      const ruta = intentos === 1 ? '../arquitectura/vista.js' : `../arquitectura/vista.js?intento=${intentos}`;
+      const ruta = fallos === 0 ? '../arquitectura/vista.js' : `../arquitectura/vista.js?intento=${fallos + 1}`;
       const modulo = await import(ruta);
       if (!vigente) return;
       if (typeof modulo.montarArquitectura !== 'function') throw new TypeError('El módulo de la vista 3D no ofrece montarArquitectura.');
@@ -100,6 +102,7 @@ export function montar(contenedor, parametros, contexto) {
       instancia = creada;
     } catch {
       // No hay nada útil que registrar aquí: el fallo se explica en pantalla y se puede reintentar.
+      fallos += 1;
       if (vigente) mostrarFallo();
     } finally {
       cargandoModulo = false;
