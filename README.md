@@ -33,6 +33,7 @@ auditoría de cada lectura.
 - [Despliegue](despliegue/LEEME.md): plantillas de Kubernetes con permisos de solo lectura.
 - [Instalación](docs/INSTALACION.md): laptop con Windows, WSL y Visual Studio Code.
 - [Bitácora](docs/BITACORA.md): qué se ha hecho, qué falta y dónde vive cada cosa.
+- [Orquestación](docs/ORQUESTACION.md): cómo se reparte el trabajo pendiente entre varias IA con Orca.
 
 ## Empezar en una laptop
 
