@@ -53,9 +53,15 @@ orca orchestration task-create --environment local --run <run_id> --task-title "
   «cancelled»; para cancelar, la ayuda indica `--status failed --result cancelled`).
 - Revisa el resultado con `orca orchestration task-list --environment local --run <run_id> --json`.
 
-`run-create`, `task-create` (con `--task-title` y `--spec-file`) y `task-update --status completed` ya se
-probaron en esta Mac (11 de diciembre de 2026); `--deps` y `task-update --status blocked --result` vienen de
-la ayuda de esta versión y se usan por primera vez aquí.
+Los comandos de esta sección se probaron en esta Mac el 11 de diciembre de 2026, con tareas de prueba
+(salvo la variante con `--from`): `run-create`, `task-create` (con `--task-title`, `--spec-file` y
+`--deps`), `task-list` y `task-update` (con `--status completed`, con `--status blocked --result` y con
+`--status failed --result cancelled`).
+
+En la prueba, una tarea creada con `--deps` nació en `pending` y Orca la pasó sola a `ready` cuando su
+dependencia quedó en `completed`. **Ojo:** Orca marca una tarea `completed` en cuanto llega su
+`worker_done`, antes de la revisión y de la fusión. Que Orca muestre una tarea en `ready` no basta para
+despacharla: aplica siempre las condiciones de la sección 3.
 
 El Run queda ligado a tu chat o terminal de Orca. Si ese chat se cerró y abres otro, los comandos que
 cambian algo fallan con `consumer_fenced` (el Run se quedó sin coordinador): retómalo con
@@ -102,10 +108,11 @@ persona.
 Con los ajustes de hoy el trabajador arranca como un chat de Orca (la respuesta dice `"mode": "structured"`)
 y pide permiso a la persona para cada comando que no esté ya permitido, también para mandar su
 `worker_done`. Cuando eso pasa te llega un aviso `escalation` con el asunto «Worker is waiting for
-permission»: dile a la persona, en tu chat, qué comando pide el trabajador y sigue con lo demás. Tú no
-puedes aprobarlo. Puedes negarlo con el comando `deny` que trae el propio aviso, pero solo si lo que pide
-rompe una regla de `CLAUDE.md`; díselo a la persona. Cuando ella contesta te llega un aviso `status`
-(«Worker approval answered»).
+permission»: dile a la persona, en tu chat, qué comando pide el trabajador y sigue con lo demás. Tú no lo
+apruebas, ni aunque Orca te ofrezca un comando para hacerlo: los permisos los aprueba solo la persona.
+Puedes negarlo con el comando `deny` que trae el propio aviso, pero solo si lo que pide rompe una regla de
+`CLAUDE.md`; díselo a la persona. Cuando ella contesta te llega un aviso `status` («Worker approval
+answered»).
 
 Para que un trabajador de Claude use un modelo en particular, agrega `--model <id>` (se probaron
 `claude-sonnet-5-5` y `claude-haiku-5-5`). Úsalo solo si la persona te lo pide, por ejemplo para cuidar el
@@ -164,8 +171,10 @@ revisión y qué riesgos quedan. Si la persona contesta en tu chat, registra su 
 resuelvas una decisión por tu cuenta ni con la respuesta de otro agente.
 
 `gate-create` y `gate-resolve` se probaron en esta Mac el 11 de diciembre de 2026 sobre una tarea ya
-completada, y Orca los aceptó. **Ojo:** al resolver la compuerta, Orca deja la tarea en `ready`, como si
-faltara hacerla. En cuanto resuelvas una compuerta, vuelve a marcar la tarea, antes de despachar nada:
+completada, y Orca los aceptó. **Ojo:** mientras la compuerta espera respuesta, Orca pone la tarea en
+`blocked`; al resolverla la deja en `ready`, como si faltara hacerla, sea cual sea la respuesta (se probó
+con dos respuestas distintas). En cuanto resuelvas una compuerta, vuelve a marcar la tarea, antes de
+despachar nada:
 
 - si la respuesta fue «fusionar», después de fusionar:
   `orca orchestration task-update --environment local --id <task_id> --status completed --run <run_id> --json`;

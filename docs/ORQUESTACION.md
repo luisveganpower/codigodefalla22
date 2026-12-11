@@ -162,9 +162,10 @@ acabó, lee esa pestaña (`orca terminal read --terminal <pestaña> --screen --j
 «Listo.».
 
 **Prueba real del reparto (11 de diciembre de 2026), con una tarea mínima que no cambia nada.** Funcionó
-de principio a fin: `run-create`, `task-create` (con `--task-title` y `--spec-file`), `worker-start` (copia
-nueva, preparación y arranque de Claude), el aviso `worker_done`, `gate-create`, `gate-resolve`,
-`task-update`, `worker-release` y `worktree rm`. Lo que enseñó:
+de principio a fin: `run-create`, `task-create` (con `--task-title`, `--spec-file` y `--deps`),
+`worker-start` (copia nueva, preparación y arranque de Claude), el aviso `worker_done`, `gate-create`,
+`gate-resolve`, `task-update` (completar, bloquear con motivo y cancelar), `worker-release` y
+`worktree rm`. Lo que enseñó:
 
 - El trabajador arrancó pidiendo permisos (sin `--dangerously-skip-permissions`; se comprobó en el
   proceso). Para mandar su `worker_done` tuvo que pedir permiso: la pregunta apareció en su chat de Orca,
@@ -173,20 +174,24 @@ nueva, preparación y arranque de Claude), el aviso `worker_done`, `gate-create`
 - En un trabajo real, cada comando del trabajador (las pruebas, `git commit`, el aviso final) pide permiso
   a la persona, salvo los que ya estén permitidos en los ajustes de Claude Code. Hay que estar frente a
   Orca mientras trabajan.
-- Al resolver una compuerta, Orca deja la tarea en `ready`, como si faltara hacerla: hay que volver a
-  marcarla (sección 5 de `orquestacion/COORDINADOR.md`).
+- Mientras una compuerta espera respuesta, Orca pone la tarea en `blocked`; al resolverla la deja en
+  `ready`, como si faltara hacerla: hay que volver a marcarla (sección 5 de `orquestacion/COORDINADOR.md`).
+- Las dependencias funcionan: una tarea creada con `--deps` nació en `pending` y pasó sola a `ready` cuando
+  su dependencia quedó en `completed`. Como Orca marca `completed` en cuanto llega el `worker_done`, antes
+  de la revisión y de la fusión, que una tarea aparezca en `ready` no basta para despacharla.
 - Los comandos de orquestación que cambian algo solo funcionan desde el chat o la terminal de Orca del
   coordinador. Si ese chat se cierra, el Run se queda sin coordinador y otro lo retoma con
   `orca orchestration run-use --id <run_id> --json`.
 
 Lo que **sigue sin probarse**: una tarea real con cambios de código, la revisión cruzada con Codex o
-Antigravity, la fusión, `--deps`, `task-update --status blocked --result`, los mensajes entre agentes
-(`send`, `reply`), negar un permiso (`deny`) y coordinar desde un chat de Orca (en la prueba el coordinador
-fue una terminal).
+Antigravity, la fusión, los mensajes entre agentes (`send`, `reply`), negar un permiso (`deny`) y coordinar
+desde un chat de Orca (en la prueba el coordinador fue una terminal).
 
-Comprobación sin ejecutar (10 de diciembre de 2026): los 26 comandos `orca` distintos que aparecen en este
-documento y en `orquestacion/COORDINADOR.md`, con cada una de sus opciones, existen en la ayuda de la versión
-instalada (1.4.304). Eso descarta errores de escritura, pero no sustituye la prueba real.
+Comprobación sin ejecutar (10 de diciembre de 2026): los 26 comandos `orca` distintos que aparecían ese día
+en este documento y en `orquestacion/COORDINADOR.md`, con cada una de sus opciones, existen en la ayuda de
+la versión instalada (1.4.304). De los que se agregaron el 11 de diciembre, `orca agent read` y
+`orca orchestration run-use` se ejecutaron en la prueba; `orca orchestration deny` solo se comprobó en la
+ayuda.
 
 ## Clics de una sola vez
 
